@@ -4,6 +4,7 @@ from tests.utilidades import (
     TODOS_LOS_DATOS,
     VALORES_POR_DEFECTO,
     crear_tarea,
+    enviar_con_guardado_fallido,
     leer_tareas_guardadas,
 )
 
@@ -98,6 +99,75 @@ def test_ca15_crear_otra_tarea_conserva_la_anterior_en_el_fichero(cliente, ruta_
         {"id": 1, "title": "A", **VALORES_POR_DEFECTO},
         {"id": 2, **TODOS_LOS_DATOS},
     ]
+
+
+def test_ca16_guardado_fallido_da_500_con_mensaje(cliente_sin_relanzar, ruta_db):
+    crear_tarea(cliente_sin_relanzar, {"title": "A"})
+    crear_tarea(cliente_sin_relanzar, {"title": "B"})
+
+    respuesta = enviar_con_guardado_fallido(
+        cliente_sin_relanzar, ruta_db, {"title": "C"}
+    )
+
+    assert respuesta.status_code == 500
+    # Un error no controlado tambien da 500, pero en texto plano.
+    assert respuesta.headers["content-type"] == "application/json"
+    assert respuesta.json() == {"detail": "No se ha podido guardar la tarea"}
+
+
+def test_ca17_guardado_fallido_no_cambia_el_fichero(cliente_sin_relanzar, ruta_db):
+    crear_tarea(cliente_sin_relanzar, {"title": "A"})
+    crear_tarea(cliente_sin_relanzar, {"title": "B"})
+    contenido_previo = ruta_db.read_bytes()
+
+    fallida = enviar_con_guardado_fallido(
+        cliente_sin_relanzar, ruta_db, {"title": "C"}
+    )
+
+    assert fallida.status_code == 500
+    assert ruta_db.read_bytes() == contenido_previo
+
+
+def test_ca18_guardado_fallido_no_cambia_el_listado(cliente_sin_relanzar, ruta_db):
+    creadas = [
+        crear_tarea(cliente_sin_relanzar, {"title": titulo}) for titulo in ("A", "B")
+    ]
+    fallida = enviar_con_guardado_fallido(
+        cliente_sin_relanzar, ruta_db, {"title": "C"}
+    )
+    assert fallida.status_code == 500
+
+    respuesta = cliente_sin_relanzar.get("/tasks")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == creadas
+
+
+def test_ca19_tarea_con_guardado_fallido_no_existe(cliente_sin_relanzar, ruta_db):
+    crear_tarea(cliente_sin_relanzar, {"title": "A"})
+    crear_tarea(cliente_sin_relanzar, {"title": "B"})
+    fallida = enviar_con_guardado_fallido(
+        cliente_sin_relanzar, ruta_db, {"title": "C"}
+    )
+    assert fallida.status_code == 500
+
+    respuesta = cliente_sin_relanzar.get("/tasks/3")
+
+    assert respuesta.status_code == 404
+    assert respuesta.json() == {"detail": "Tarea no encontrada"}
+
+
+def test_ca20_guardado_fallido_no_consume_id(cliente_sin_relanzar, ruta_db):
+    crear_tarea(cliente_sin_relanzar, {"title": "A"})
+    crear_tarea(cliente_sin_relanzar, {"title": "B"})
+    fallida = enviar_con_guardado_fallido(
+        cliente_sin_relanzar, ruta_db, {"title": "C"}
+    )
+    assert fallida.status_code == 500
+
+    nueva = crear_tarea(cliente_sin_relanzar, {"title": "D"})
+
+    assert nueva["id"] == 3
 
 
 # --- consulta

@@ -26,3 +26,10 @@ def cliente(ruta_db):
     """Cliente HTTP de la API, con el estado ya aislado."""
     with TestClient(app) as cliente_http:
         yield cliente_http
+
+
+@pytest.fixture
+def cliente_sin_relanzar(ruta_db):
+    """Cliente que devuelve los fallos del servidor como 500, sin relanzarlos."""
+    with TestClient(app, raise_server_exceptions=False) as cliente_http:
+        yield cliente_http
