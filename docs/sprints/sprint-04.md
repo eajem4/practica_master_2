@@ -61,7 +61,129 @@ Tomadas el 2026-12-30, después de aprobar el sprint. No añaden historias, prec
 
 ## Tareas
 
-<!-- La rellena el arquitecto -->
+Cada tarea se puede guardar en un commit propio: al terminarla, están en verde sus CA, los de las tareas anteriores y los de los sprints 1 a 3 que este sprint no modifica. Los CA de las tareas siguientes pueden seguir en rojo. CA-97 está en rojo hasta S4-T01, y CA-195, hasta S4-T06.
+
+### S4-T01 — Guardar los nombres de persona sin espacios alrededor
+
+- **Qué:** quitar los espacios en blanco del principio y del final de `assigned_to`, y dejarlo en `null` si queda vacío, al crear, al modificar y al cargar el fichero de datos, sin escribir en él al cargar (RN-18). El título y la descripción no cambian.
+- **Ficheros:** `app/models.py` (se modifica); `app/storage.py`, si hace falta para la carga
+- **Criterios:** CA-97, CA-206, CA-207, CA-208, CA-209, CA-210, CA-211, CA-212, CA-213
+- **Hecho cuando:** pasan los tests de CA-97 y CA-206 a CA-213, y los de los sprints 1 a 3 siguen en verde, salvo CA-195.
+
+### S4-T02 — Filtrar por estado, prioridad y tareas principales
+
+- **Qué:** añadir los filtros `status`, `priority` y `root` a `GET /tasks`, combinables, con 422 si no son válidos (RN-20). El listado se lee dentro del cerrojo o sobre una copia. El parámetro `status` no debe tapar el `status` de FastAPI que ya usa ese fichero.
+- **Ficheros:** `app/routers/tareas.py`, `app/storage.py` (se modifican)
+- **Criterios:** CA-214, CA-215, CA-216, CA-217, CA-218, CA-219, CA-220, CA-221, CA-222, CA-223, CA-224, CA-225, CA-226, CA-227
+- **Hecho cuando:** pasan los tests de CA-214 a CA-227, y los de S4-T01 y los sprints 1 a 3 siguen en verde, salvo CA-195.
+
+### S4-T03 — Filtrar por persona y por texto del título
+
+- **Qué:** escribir en un solo sitio la regla para comparar textos (RN-19), que también usará el resumen, y añadir con ella los filtros `assigned_to` y `q` (RN-20). La ñ se trata como una sola letra en sus dos formas: con `q=an` no aparece "año".
+- **Ficheros:** `app/textos.py` (se crea); `app/routers/tareas.py`, `app/storage.py` (se modifican)
+- **Criterios:** CA-228, CA-229, CA-230, CA-231, CA-232, CA-233, CA-234, CA-235, CA-236, CA-237, CA-238, CA-239, CA-240, CA-241, CA-242, CA-243, CA-244
+- **Hecho cuando:** pasan los tests de CA-228 a CA-244, y los de las tareas anteriores y los sprints 1 a 3 siguen en verde, salvo CA-195.
+
+### S4-T04 — Ver el progreso
+
+- **Qué:** añadir `GET /tasks/{id}/progress` (sección 5.10), con sumas de horas exactas en decimal y el redondeo de RN-21. Las tareas se leen dentro del cerrojo o sobre una copia.
+- **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-245, CA-246, CA-247, CA-248, CA-249, CA-250, CA-251, CA-252, CA-253, CA-254, CA-255, CA-256
+- **Hecho cuando:** pasan los tests de CA-245 a CA-256, y los de las tareas anteriores y los sprints 1 a 3 siguen en verde, salvo CA-195.
+
+### S4-T05 — Ver el árbol
+
+- **Qué:** añadir `GET /tasks/{id}/tree` (sección 5.11), con las tareas leídas dentro del cerrojo o sobre una copia. Si el modelo del árbol hereda de `Task`, no debe heredar su ejemplo, que no tiene `subtasks`; si lleva uno propio, sin valores `null`, porque FastAPI los elimina.
+- **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-257, CA-258, CA-259, CA-260, CA-261, CA-262, CA-263, CA-264, CA-265
+- **Hecho cuando:** pasan los tests de CA-257 a CA-265, y los de las tareas anteriores y los sprints 1 a 3 siguen en verde, salvo CA-195.
+
+### S4-T06 — Ver el resumen de carga de trabajo
+
+- **Qué:** añadir `GET /tasks/summary` (sección 5.12), registrada antes que `/tasks/{id}` para que no responda 422. Usa la regla de comparación de S4-T03 y las sumas exactas de S4-T04, y lee las tareas dentro del cerrojo o sobre una copia. Es la última ruta, así que completa los códigos de `/docs`.
+- **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican); `app/textos.py`, si hace falta para el orden alfabético
+- **Criterios:** CA-195, CA-266, CA-267, CA-268, CA-269, CA-270, CA-271, CA-272, CA-273, CA-274, CA-275, CA-276, CA-277, CA-278
+- **Hecho cuando:** pasan los tests de CA-195 y CA-266 a CA-278, y la suite completa está en verde.
+
+### Cobertura
+
+| CA | Cambio | Historia | Tarea |
+|----|--------|----------|-------|
+| CA-97 | Modificado | HU-16-C11 (antes HU-01-C2) | S4-T01 |
+| CA-195 | Modificado | HU-16-C7, HU-17-C5, HU-18-C5, HU-19-C1 (antes HU-11-C4, HU-11-C5, HU-12-C5, HU-14-C5) | S4-T06 |
+| CA-206 | Nuevo | HU-16-C11 | S4-T01 |
+| CA-207 | Nuevo | HU-16-C11 | S4-T01 |
+| CA-208 | Nuevo | HU-16-C11 | S4-T01 |
+| CA-209 | Nuevo | HU-16-C11 | S4-T01 |
+| CA-210 | Nuevo | HU-16-C11 | S4-T01 |
+| CA-211 | Nuevo | HU-16-C12 | S4-T01 |
+| CA-212 | Nuevo | HU-16-C12 | S4-T01 |
+| CA-213 | Nuevo | HU-16-C12 | S4-T01 |
+| CA-214 | Nuevo | HU-16-C1, HU-16-C5 | S4-T02 |
+| CA-215 | Nuevo | HU-16-C1, HU-16-C5 | S4-T02 |
+| CA-216 | Nuevo | HU-16-C2 | S4-T02 |
+| CA-217 | Nuevo | HU-16-C2 | S4-T02 |
+| CA-218 | Nuevo | HU-16-C4 | S4-T02 |
+| CA-219 | Nuevo | HU-16-C5 | S4-T02 |
+| CA-220 | Nuevo | HU-16-C7 | S4-T02 |
+| CA-221 | Nuevo | HU-16-C7 | S4-T02 |
+| CA-222 | Nuevo | HU-16-C10 | S4-T02 |
+| CA-223 | Nuevo | HU-16-C13 | S4-T02 |
+| CA-224 | Nuevo | HU-16-C13 | S4-T02 |
+| CA-225 | Nuevo | HU-16-C7, HU-16-C13 | S4-T02 |
+| CA-226 | Nuevo | HU-16-C6 | S4-T02 |
+| CA-227 | Nuevo | HU-16-C1 | S4-T02 |
+| CA-228 | Nuevo | HU-16-C1 | S4-T03 |
+| CA-229 | Nuevo | HU-16-C8 | S4-T03 |
+| CA-230 | Nuevo | HU-16-C8 | S4-T03 |
+| CA-231 | Nuevo | HU-16-C8 | S4-T03 |
+| CA-232 | Nuevo | HU-16-C8, HU-16-C11 | S4-T03 |
+| CA-233 | Nuevo | HU-16-C8 | S4-T03 |
+| CA-234 | Nuevo | HU-16-C9, HU-16-C11 | S4-T03 |
+| CA-235 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-236 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-237 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-238 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-239 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-240 | Nuevo | HU-16-C3 | S4-T03 |
+| CA-241 | Nuevo | HU-16-C4 | S4-T03 |
+| CA-242 | Nuevo | HU-16-C13 | S4-T03 |
+| CA-243 | Nuevo | HU-16-C1, HU-16-C2, HU-16-C3 | S4-T03 |
+| CA-244 | Nuevo | HU-16-C1, HU-16-C2 | S4-T03 |
+| CA-245 | Nuevo | HU-17-C1, HU-17-C2, HU-17-C3 | S4-T04 |
+| CA-246 | Nuevo | HU-17-C1, HU-17-C2, HU-17-C3 | S4-T04 |
+| CA-247 | Nuevo | HU-17-C2 | S4-T04 |
+| CA-248 | Nuevo | HU-17-C2 | S4-T04 |
+| CA-249 | Nuevo | HU-17-C3 | S4-T04 |
+| CA-250 | Nuevo | HU-17-C1, HU-17-C3 | S4-T04 |
+| CA-251 | Nuevo | HU-17-C2 | S4-T04 |
+| CA-252 | Nuevo | HU-17-C2, HU-17-C3 | S4-T04 |
+| CA-253 | Nuevo | HU-17-C4 | S4-T04 |
+| CA-254 | Nuevo | HU-17-C5 | S4-T04 |
+| CA-255 | Nuevo | HU-17-C5, HU-04-C10 | S4-T04 |
+| CA-256 | Nuevo | HU-17-C1 | S4-T04 |
+| CA-257 | Nuevo | HU-18-C1, HU-18-C2, HU-18-C3 | S4-T05 |
+| CA-258 | Nuevo | HU-18-C2 | S4-T05 |
+| CA-259 | Nuevo | HU-18-C3 | S4-T05 |
+| CA-260 | Nuevo | HU-18-C4 | S4-T05 |
+| CA-261 | Nuevo | HU-18-C1 | S4-T05 |
+| CA-262 | Nuevo | HU-18-C1 | S4-T05 |
+| CA-263 | Nuevo | HU-18-C5 | S4-T05 |
+| CA-264 | Nuevo | HU-18-C5, HU-04-C10 | S4-T05 |
+| CA-265 | Nuevo | HU-18-C1 | S4-T05 |
+| CA-266 | Nuevo | HU-19-C2, HU-19-C3 | S4-T06 |
+| CA-267 | Nuevo | HU-19-C1 | S4-T06 |
+| CA-268 | Nuevo | HU-19-C2, HU-19-C4 | S4-T06 |
+| CA-269 | Nuevo | HU-19-C1, HU-19-C2 | S4-T06 |
+| CA-270 | Nuevo | HU-19-C1 | S4-T06 |
+| CA-271 | Nuevo | HU-19-C4 | S4-T06 |
+| CA-272 | Nuevo | HU-19-C4 | S4-T06 |
+| CA-273 | Nuevo | HU-19-C4 | S4-T06 |
+| CA-274 | Nuevo | HU-19-C5 | S4-T06 |
+| CA-275 | Nuevo | HU-19-C5 | S4-T06 |
+| CA-276 | Nuevo | HU-19-C5 | S4-T06 |
+| CA-277 | Nuevo | HU-19-C5 | S4-T06 |
+| CA-278 | Nuevo | HU-19-C1 | S4-T06 |
 
 ## Cierre
 

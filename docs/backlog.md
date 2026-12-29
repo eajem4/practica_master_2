@@ -374,9 +374,9 @@ Bloque 4, sprint 4 (propuesta 4.1).
 Como usuario, quiero ver el progreso de una tarea para saber cuánto trabajo queda.
 
 **Criterios**
-- **HU-17-C1:** al consultar el progreso (`GET /tasks/{id}/progress`), veo cuántas descendientes tiene la tarea, de cualquier nivel, en total y por cada estado. Los cuatro estados aparecen siempre, con 0 si no hay ninguna. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
-- **HU-17-C2:** veo las horas totales y las horas pendientes, contando las de la propia tarea y las de sus descendientes: si la tarea tiene 2 horas y sus dos subtareas 3 y 1.5, las totales son 6.5. Las pendientes son las de todas las tareas sin completar, no solo las del estado `pendiente`: si solo está completada la subtarea de 3 horas, son 3.5. Las sumas son exactas: 0.1 y 0.2 dan 0.3.
-- **HU-17-C3:** veo el porcentaje completado, redondeado a un decimal. Si la tarea tiene subtareas, es el número de descendientes completadas entre el total de descendientes, sin contar la propia tarea: 1 de 3 da 33.3 y 2 de 3 da 66.7. Los empates se redondean hacia arriba: 1 de 16, que es 6.25, da 6.3. Un porcentaje muy pequeño puede dar 0.0: por ejemplo, 1 de 3000. Solo vale 100 si están completadas todas las descendientes; mientras falte alguna, el máximo es 99.9: 1999 de 2000 da 99.9. Una tarea sin subtareas da 100 % si está completada y 0 % si no lo está.
+- **HU-17-C1:** al consultar el progreso (`GET /tasks/{id}/progress`), veo cuántas descendientes tiene la tarea, de cualquier nivel, en total (`total_descendants`) y por cada estado (`descendants_by_status`, un objeto con los cuatro estados). Los cuatro estados aparecen siempre, con 0 si no hay ninguna. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
+- **HU-17-C2:** veo las horas totales (`total_hours`) y las horas pendientes (`pending_hours`), contando las de la propia tarea y las de sus descendientes: si la tarea tiene 2 horas y sus dos subtareas 3 y 1.5, las totales son 6.5. Las pendientes son las de todas las tareas sin completar, no solo las del estado `pendiente`: si solo está completada la subtarea de 3 horas, son 3.5. Las sumas son exactas: 0.1 y 0.2 dan 0.3.
+- **HU-17-C3:** veo el porcentaje completado (`completed_percentage`), redondeado a un decimal. Si la tarea tiene subtareas, es el número de descendientes completadas entre el total de descendientes, sin contar la propia tarea: 1 de 3 da 33.3 y 2 de 3 da 66.7. Los empates se redondean hacia arriba: 1 de 16, que es 6.25, da 6.3. Un porcentaje muy pequeño puede dar 0.0: por ejemplo, 1 de 3000. Solo vale 100 si están completadas todas las descendientes; mientras falte alguna, el máximo es 99.9: 1999 de 2000 da 99.9. Una tarea sin subtareas da 100 % si está completada y 0 % si no lo está.
 - **HU-17-C4:** las horas sumadas no cambian las `effort_hours` de ninguna tarea.
 - **HU-17-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
 
@@ -394,9 +394,9 @@ Bloque 4, sprint 4 (propuesta 4.2).
 Como usuario, quiero ver una tarea con todas sus subtareas anidadas para entender cómo se divide el trabajo.
 
 **Criterios**
-- **HU-18-C1:** si la 2 es subtarea de la 1 y la 4 de la 2, el árbol de la 1 (`GET /tasks/{id}/tree`) muestra la 1, dentro la 2 y dentro de esta la 4, cada una con todos sus datos.
+- **HU-18-C1:** si la 2 es subtarea de la 1 y la 4 de la 2, el árbol de la 1 (`GET /tasks/{id}/tree`) muestra la 1, dentro la 2 y dentro de esta la 4, cada una con todos sus datos. Las subtareas anidadas de cada tarea van en `subtasks`.
 - **HU-18-C2:** las subtareas de una misma tarea salen en orden creciente de identificador.
-- **HU-18-C3:** el árbol de una tarea sin subtareas muestra solo esa tarea, con una lista vacía de subtareas anidadas. Lo mismo ocurre con cada tarea del árbol que no tiene subtareas.
+- **HU-18-C3:** el árbol de una tarea sin subtareas muestra solo esa tarea, con una lista vacía de subtareas anidadas (`subtasks`). Lo mismo ocurre con cada tarea del árbol que no tiene subtareas.
 - **HU-18-C4:** el árbol empieza en la tarea pedida: no incluye a su padre ni a las otras subtareas de este. Si la tarea pedida es una subtarea, muestra su `parent_id` real: en el ejemplo de C1, el árbol de la 2 la muestra con `parent_id` igual a 1.
 - **HU-18-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
 
@@ -413,11 +413,11 @@ Bloque 4, sprint 4 (propuesta 4.4).
 Como usuario, quiero ver un resumen de tareas y horas para saber cómo está repartido el trabajo.
 
 **Criterios**
-- **HU-19-C1:** el resumen (`GET /tasks/summary`) muestra el número de tareas y las horas en dos desgloses separados: uno por estado y otro por persona. Cuenta todas las tareas, principales y subtareas. Los cuatro estados aparecen siempre, aunque estén a 0. Las sumas de horas son exactas: 0.1 y 0.2 dan 0.3. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
-- **HU-19-C2:** en el desglose por persona, las tareas sin asignar aparecen en un grupo propio, identificado con `null`. Aparece siempre, aunque esté a 0.
+- **HU-19-C1:** el resumen (`GET /tasks/summary`) muestra el número de tareas y las horas en dos desgloses separados: uno por estado (`by_status`, un objeto con los cuatro estados) y otro por persona (`by_person`, una lista). Cada grupo lleva el número de tareas (`tasks`) y las horas (`hours`), y los de `by_person`, además, el nombre de la persona (`assigned_to`). Cuenta todas las tareas, principales y subtareas. Los cuatro estados aparecen siempre, aunque estén a 0. Las sumas de horas son exactas: 0.1 y 0.2 dan 0.3. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
+- **HU-19-C2:** en el desglose por persona, las tareas sin asignar aparecen en un grupo propio, con `assigned_to` igual a `null`. Aparece siempre, aunque esté a 0.
 - **HU-19-C3:** sin tareas, los cuatro estados y el grupo sin asignar salen a 0, no aparece ninguna persona y no hay ningún error.
 - **HU-19-C4:** las personas se comparan como en HU-16-C8, y cada una aparece una sola vez, con la suma de todas sus tareas y horas y el nombre escrito como en su tarea de identificador más bajo: si la tarea 1 es de "José", con 2 horas, y la 2 de "JOSE", con 3, aparece solo "José", con 2 tareas y 5 horas. "Peña" y "Pena" son personas distintas; "Ana" y "Ana " (con un espacio al final), la misma. Ver el resumen no cambia las tareas guardadas: la 2 sigue siendo de "JOSE".
-- **HU-19-C5:** las personas salen en orden alfabético, con el grupo sin asignar al final: "Ana", "Luis" y sin asignar. La ñ va entre la n y la o: "Penka", "Peña", "Peoria".
+- **HU-19-C5:** las personas salen en orden alfabético, con el grupo sin asignar al final: "Ana", "Luis" y sin asignar. No cuentan mayúsculas, acentos ni otras marcas: "Ángel", "beto", "Zoe". La ñ va entre la n y la o: "Penka", "Peña", "Peoria". Un espacio va antes que cualquier letra: "Ana", "Ana María", "Anabel".
 
 No tiene caso de rechazo: el usuario no envía ningún dato.
 
