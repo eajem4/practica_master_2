@@ -15,7 +15,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-En Windows, usa `.venv\Scripts\python` en lugar de `.venv/bin/python`.
+En Windows, crea el entorno con `py -m venv .venv` y usa `.venv\Scripts\python` en lugar de `.venv/bin/python` en todos los comandos.
 
 ## Arranque
 

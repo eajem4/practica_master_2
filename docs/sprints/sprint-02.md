@@ -43,6 +43,16 @@ Aprobadas expresamente el 2026-12-29. Valen solo para este sprint y el humano ha
 - Recuperar tareas eliminadas: la eliminación es definitiva.
 - Buscar o filtrar tareas y gestionar usuarios o permisos: el enunciado no lo pide.
 
+## Ajustes
+
+### Ajuste (2026-12-29) — Documentar las respuestas de error en `/docs`
+
+- **Estado:** pendiente de hacer.
+- **Qué:** que `/docs` (esquema OpenAPI) muestre las respuestas de error 400, 404 y 500 que cada ruta ya da, según las secciones 5.1 a 5.5 de `docs/spec.md`. Ahora solo muestra la respuesta correcta y el 422.
+- **Por qué:** lo observó el `qa-tester`. La rúbrica puntúa los códigos HTTP (criterio 3), y quien evalúe desde `/docs` no ve el 404.
+- **Límites:** no altera el comportamiento: mismas rutas, campos, códigos y mensajes. Sin CA ni pruebas nuevas.
+- **Quién:** lo hace el `desarrollador`, lo revisa el `qa-tester` y el commit es del humano.
+
 ## Tareas
 
 ### S2-T01 — Validar los datos de una tarea
