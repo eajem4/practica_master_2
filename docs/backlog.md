@@ -11,13 +11,13 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-01 | Crear una tarea | Alta | M | Terminada (sprint 01) |
 | HU-02 | Consultar una tarea | Alta | S | Terminada (sprint 01) |
 | HU-03 | Listar todas las tareas | Alta | S | Terminada (sprint 01) |
-| HU-04 | Rechazar datos no válidos al crear | Alta | M | En sprint 02 |
-| HU-05 | Conservar las tareas al reiniciar | Alta | M | En sprint 02 |
-| HU-06 | Modificar una tarea | Alta | M | En sprint 02 |
-| HU-07 | Eliminar una tarea | Alta | M | En sprint 02 |
-| HU-08 | Instalar y arrancar siguiendo el README | Alta | S | En sprint 02 |
-| HU-09 | Documentar el uso de asistentes de IA | Media | S | En sprint 02 |
-| HU-10 | Preparar la entrega del proyecto | Media | S | En sprint 02 |
+| HU-04 | Rechazar datos no válidos al crear | Alta | M | Terminada (sprint 02) |
+| HU-05 | Conservar las tareas al reiniciar | Alta | M | Terminada (sprint 02) |
+| HU-06 | Modificar una tarea | Alta | M | Terminada (sprint 02) |
+| HU-07 | Eliminar una tarea | Alta | M | Terminada (sprint 02) |
+| HU-08 | Instalar y arrancar siguiendo el README | Alta | S | Terminada (sprint 02) |
+| HU-09 | Documentar el uso de asistentes de IA | Media | S | Terminada (sprint 02) |
+| HU-10 | Preparar la entrega del proyecto | Media | S | Terminada (sprint 02) |
 
 Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
 
@@ -56,7 +56,7 @@ Como usuario, quiero crear una tarea para no olvidar un trabajo pendiente.
 - **HU-01-C6:** si la tarea no se puede guardar, por ejemplo porque el disco está lleno, se me avisa con un error 500 y el mensaje "No se ha podido guardar la tarea" (P-06), y la tarea no se da por creada: con las tareas 1 y 2 ya guardadas, las dos siguen intactas en el fichero de datos, la nueva no aparece al consultar ni al listar, y la siguiente que se cree bien recibe el 3.
 
 **Choca con:** nada
-**Datos ya guardados:** el fichero de datos parte vacío. Limitación temporal aceptada por el humano hasta HU-05 (P-05): al arrancar no se cargan las tareas guardadas, la primera que se crea sobrescribe el fichero, por lo que se pierden las anteriores, y los identificadores vuelven a empezar en 1
+**Datos ya guardados:** el fichero de datos partía vacío. Solo en el sprint 01 hubo una limitación temporal, aceptada por el humano (P-05): al arrancar no se cargaban las tareas guardadas, la primera que se creaba sobrescribía el fichero y los identificadores volvían a empezar en 1. HU-05 la eliminó en el sprint 02 (P-07)
 **Dudas:** ninguna
 
 ### HU-02 — Consultar una tarea

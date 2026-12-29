@@ -1,8 +1,8 @@
 # Sprint 02
 
-**Estado:** Aprobado
+**Estado:** Cerrado
 **Inicio:** 2026-12-29
-**Cierre:** —
+**Cierre:** 2026-12-29
 
 ## Objetivo
 
@@ -14,13 +14,13 @@ En orden de trabajo, según sus dependencias:
 
 | ID | Historia | Tamaño | Resultado |
 |----|----------|--------|-----------|
-| HU-04 | Rechazar datos no válidos al crear | M | — |
-| HU-05 | Conservar las tareas al reiniciar | M | — |
-| HU-06 | Modificar una tarea | M | — |
-| HU-07 | Eliminar una tarea | M | — |
-| HU-08 | Instalar y arrancar siguiendo el README | S | — |
-| HU-09 | Documentar el uso de asistentes de IA | S | — |
-| HU-10 | Preparar la entrega del proyecto | S | — |
+| HU-04 | Rechazar datos no válidos al crear | M | Terminada |
+| HU-05 | Conservar las tareas al reiniciar | M | Terminada |
+| HU-06 | Modificar una tarea | M | Terminada |
+| HU-07 | Eliminar una tarea | M | Terminada |
+| HU-08 | Instalar y arrancar siguiendo el README | S | Terminada |
+| HU-09 | Documentar el uso de asistentes de IA | S | Terminada |
+| HU-10 | Preparar la entrega del proyecto | S | Terminada |
 
 El detalle y los criterios están en `docs/backlog.md`.
 
@@ -47,11 +47,11 @@ Aprobadas expresamente el 2026-12-29. Valen solo para este sprint y el humano ha
 
 ### Ajuste (2026-12-29) — Documentar las respuestas de error en `/docs`
 
-- **Estado:** pendiente de hacer.
-- **Qué:** que `/docs` (esquema OpenAPI) muestre las respuestas de error 400, 404 y 500 que cada ruta ya da, según las secciones 5.1 a 5.5 de `docs/spec.md`. Ahora solo muestra la respuesta correcta y el 422.
-- **Por qué:** lo observó el `qa-tester`. La rúbrica puntúa los códigos HTTP (criterio 3), y quien evalúe desde `/docs` no ve el 404.
-- **Límites:** no altera el comportamiento: mismas rutas, campos, códigos y mensajes. Sin CA ni pruebas nuevas.
-- **Quién:** lo hace el `desarrollador`, lo revisa el `qa-tester` y el commit es del humano.
+- **Estado:** hecho y revisado por el `qa-tester`, sin hallazgos nuevos (commit `b823fc0`).
+- **Qué:** `/docs` (esquema OpenAPI) muestra las respuestas de error 400, 404 y 500 que cada ruta ya daba, según las secciones 5.1 a 5.5 de `docs/spec.md`. Antes solo mostraba la respuesta correcta y el 422.
+- **Por qué:** lo observó el `qa-tester`. La rúbrica puntúa los códigos HTTP (criterio 3), y quien evaluase desde `/docs` no veía el 404.
+- **Límites:** no alteró el comportamiento: mismas rutas, campos, códigos y mensajes. Sin CA ni pruebas nuevas.
+- **Quién:** lo hizo el `desarrollador` y lo revisó el `qa-tester`.
 
 ## Tareas
 
@@ -208,9 +208,29 @@ Aprobadas expresamente el 2026-12-29. Valen solo para este sprint y el humano ha
 ## Cierre
 
 <!-- La rellena el product-owner en modo cerrar -->
-- **Historias terminadas:**
-- **Vuelven al backlog, y por qué:**
+- **Historias terminadas:** HU-04, HU-05, HU-06, HU-07, HU-08, HU-09 y HU-10. No quedan historias pendientes en el backlog.
+- **Vuelven al backlog, y por qué:** ninguna.
 - **Resultados de los informes (tests, mypy, qa-tester, criticator):**
-- **Deuda técnica:**
+  - Tests y mypy: 170 casos en verde, de 112 pruebas automáticas, y `mypy app` sin errores.
+  - `qa-tester` (commit `b23a55d`): OK. 120 CA OK, 0 KO y 5 WARNING (W1 a W5). W5, cómo crear el entorno en Windows, está corregido en el `README.md`.
+  - `qa-tester`, Ajuste de `/docs` (commit `b823fc0`): OK, sin hallazgos nuevos.
+  - `criticator` (`final`, commit `f552155`): APTO, sin BLOQUEANTE ni RIESGO RÚBRICA, con dos INCOHERENCIA y tres SUGERENCIA. Las dos INCOHERENCIA, textos desfasados en este fichero y en HU-01, se han corregido en este cierre.
+  - CA manuales: CA-77 y CA-80 a CA-83, revisados por el `qa-tester`; el humano confirmó que los tres prompts de CA-81 se usaron. CA-78 y CA-79, ejecutados por la sesión principal en una copia limpia de los ficheros que entraron en `b23a55d`; después solo se añadió al `README.md` una frase sobre Ctrl+C. CA-84, con el .zip de `b23a55d` y un entorno nuevo.
+  - **Pendiente tras el cierre (decisión 3):** generar el .zip definitivo desde la etiqueta `cierre-02` y repetir con él CA-82 y CA-84. El .zip provisional, de `f552155`, coincide con git, pero con él no se ha repetido el arranque.
+  - Sin comprobar: el funcionamiento en Windows y con Python 3.13.
+- **Deuda técnica:** aceptada por el humano el 2026-12-29, salvo donde se indica:
+  - W1: un número JSON de más de 4300 cifras da 400, aunque RN-07 pide 422. También ocurre en campos que se ignoran.
+  - W2: `/tasks/1.0`, `/tasks/+1`, `/tasks/0_1` y `/tasks/%201` se tratan como la tarea 1, también al modificar y eliminar, aunque la sección 5 de la spec pide 422 si el `id` no es entero.
+  - W4: nueve líneas de `tests/` superan los 79 caracteres.
+  - S2 del `criticator`: `/docs` describe el 422 con los campos opcionales `input` y `ctx`, que la API no envía (sección 5.6 de la spec).
+  - W3, ya decidido antes como WARNING: se aceptan cuerpos en UTF-16 y UTF-32, aunque las secciones 5.1 y 5.4 piden 400.
+  - Sigue del sprint 01: al guardar se pierden los permisos puestos a mano en `db/tareas.json`.
+  - Riesgo deducido por el `qa-tester`, sin probar: un corte de luz podría perder el último guardado.
 - **Qué ha funcionado:**
-- **Qué cambiar en el próximo sprint:**
+  - Los fallos de guardado al modificar y eliminar estaban en las historias desde el principio, como pedía la lección del sprint 01, y la auditoría del paso 7 terminó sin KO.
+  - El `tester` avisó de las reglas de la spec que no tenían CA, y se añadieron CA-94 a CA-120 antes de programar.
+- **Qué cambiar en el próximo sprint:** estas lecciones quedan solo aquí, por decisión del humano de no llevarlas a `AGENTS.md`:
+  - Al escribir la spec, comprobar que cada regla y cada error del contrato tienen un CA. En este sprint faltaban 27 y hubo que reabrir una spec ya aprobada.
+  - Llevar al backlog cada comportamiento visible cuando se decide en la spec. Aquí se acumularon y hubo que recogerlos de una vez.
+  - Volver al tamaño habitual, de 1 a 3 historias. Con siete, la spec pasó de 20 a 120 CA y necesitó cuatro versiones.
+  - Incluir en la spec qué debe mostrar `/docs`, para no descubrirlo en el paso 7.
