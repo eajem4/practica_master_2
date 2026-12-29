@@ -28,6 +28,25 @@ VALORES_POR_DEFECTO = {
     "assigned_to": None,
 }
 
+# Peticiones cuyo cuerpo entero no es valido: argumentos para el cliente.
+PETICION_SIN_CUERPO = {}
+PETICION_EN_TEXTO_PLANO = {
+    "content": '{"title": "A"}',
+    "headers": {"Content-Type": "text/plain"},
+}
+
+
+def peticion_json(contenido):
+    """Argumentos para enviar ese contenido literal (str o bytes) como JSON."""
+    return {
+        "content": contenido,
+        "headers": {"Content-Type": "application/json"},
+    }
+
+
+# El byte 0xFF no puede aparecer en un texto en UTF-8.
+PETICION_NO_UTF8 = peticion_json(b'{"title": "\xff"}')
+
 
 def crear_tarea(cliente, datos):
     """Crea una tarea, comprueba el 201 y devuelve el cuerpo de la respuesta."""
@@ -81,6 +100,14 @@ def comprobar_campos_incorrectos(respuesta, *campos):
     errores = leer_errores_422(respuesta)
     senalados = {tuple(error["loc"]) for error in errores}
     assert senalados == {("body", campo) for campo in campos}
+
+
+def comprobar_formato_de_errores(respuesta):
+    """Comprueba que es un 422 con el formato de P-10 y da sus errores."""
+    errores = leer_errores_422(respuesta)
+    for error in errores:
+        assert set(error) == {"type", "loc", "msg"}
+    return errores
 
 
 # --- arranque

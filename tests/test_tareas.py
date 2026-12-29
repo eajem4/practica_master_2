@@ -3,9 +3,11 @@
 from tests.utilidades import (
     TODOS_LOS_DATOS,
     VALORES_POR_DEFECTO,
+    comprobar_formato_de_errores,
     crear_tarea,
     enviar_con_guardado_fallido,
     leer_fichero_de_datos,
+    limite_de_escritura,
 )
 
 # --- alta
@@ -176,6 +178,19 @@ def test_ca20_guardado_fallido_no_consume_id(cliente_sin_relanzar, ruta_db):
     assert nueva["id"] == 3
 
 
+def test_ca104_guardado_fallido_sin_fichero_no_lo_crea(
+    cliente_sin_relanzar, ruta_db
+):
+    assert not ruta_db.exists()
+
+    # Sin fichero no hay un tamano actual: el limite es 1 byte (seccion 8).
+    with limite_de_escritura(1):
+        respuesta = cliente_sin_relanzar.post("/tasks", json={"title": "A"})
+
+    assert respuesta.status_code == 500
+    assert not ruta_db.exists()
+
+
 # --- consulta
 
 
@@ -211,6 +226,13 @@ def test_ca12_consultar_con_id_no_entero_da_422(cliente):
     respuesta = cliente.get("/tasks/abc")
 
     assert respuesta.status_code == 422
+
+
+def test_ca103_error_del_id_tiene_el_formato_acordado(cliente):
+    respuesta = cliente.get("/tasks/abc")
+
+    errores = comprobar_formato_de_errores(respuesta)
+    assert [error["loc"] for error in errores] == [["path", "id"]]
 
 
 # --- listado

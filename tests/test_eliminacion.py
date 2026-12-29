@@ -84,6 +84,18 @@ def test_ca93_eliminar_con_id_no_entero_da_422(cliente):
     assert respuesta.status_code == 422
 
 
+def test_ca120_eliminar_tarea_inexistente_no_cambia_el_fichero(
+    cliente, ruta_db
+):
+    crear_varias(cliente, "A")
+    contenido_previo = ruta_db.read_bytes()
+
+    respuesta = cliente.delete("/tasks/999")
+
+    assert respuesta.status_code == 404
+    assert ruta_db.read_bytes() == contenido_previo
+
+
 # --- el id no se reutiliza
 
 

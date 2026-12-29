@@ -7,10 +7,16 @@ Usan `cliente_sin_relanzar` para que un error no controlado se vea como un
 import pytest
 
 from tests.utilidades import (
+    PETICION_EN_TEXTO_PLANO,
+    PETICION_NO_UTF8,
+    PETICION_SIN_CUERPO,
+    VALORES_POR_DEFECTO,
     comprobar_campos_incorrectos,
+    comprobar_formato_de_errores,
     crear_tarea,
     enviar_texto,
     leer_errores_422,
+    leer_fichero_de_datos,
 )
 
 CAMPOS_DE_UN_ERROR = {"type", "loc", "msg"}
@@ -138,6 +144,34 @@ def test_ca86_horas_en_texto_no_decimal_da_422(cliente_sin_relanzar, horas):
     comprobar_campos_incorrectos(respuesta, "effort_hours")
 
 
+@pytest.mark.parametrize(
+    "horas",
+    [
+        pytest.param("5.", id="punto final"),
+        pytest.param(".5", id="punto inicial"),
+        pytest.param("+1", id="signo mas"),
+        pytest.param("2.5\n", id="salto de linea final"),
+        pytest.param("٢", id="cifra no ASCII"),
+    ],
+)
+def test_ca100_horas_en_texto_casi_decimal_da_422(cliente_sin_relanzar, horas):
+    respuesta = cliente_sin_relanzar.post(
+        "/tasks", json={"title": "A", "effort_hours": horas}
+    )
+
+    comprobar_campos_incorrectos(respuesta, "effort_hours")
+
+
+def test_ca101_horas_en_texto_se_guardan_como_numero(
+    cliente_sin_relanzar, ruta_db
+):
+    crear_tarea(cliente_sin_relanzar, {"title": "A", "effort_hours": "2.5"})
+
+    guardadas = leer_fichero_de_datos(ruta_db)["tareas"]
+    # Un texto nunca es igual a un numero: "2.5" != 2.5.
+    assert [tarea["effort_hours"] for tarea in guardadas] == [2.5]
+
+
 # --- tipos, titulo y textos
 
 
@@ -178,6 +212,39 @@ def test_ca32_unicode_no_valido_da_422(cliente_sin_relanzar, campo, cuerpo):
     comprobar_campos_incorrectos(respuesta, campo)
 
 
+def test_ca97_los_textos_no_se_recortan(cliente_sin_relanzar):
+    datos = {"title": " A ", "description": " B ", "assigned_to": " Ana "}
+
+    tarea = crear_tarea(cliente_sin_relanzar, datos)
+
+    assert {campo: tarea[campo] for campo in datos} == datos
+
+
+def test_ca98_titulo_de_tabulador_y_salto_da_422(cliente_sin_relanzar):
+    respuesta = cliente_sin_relanzar.post("/tasks", json={"title": "\t\n"})
+
+    comprobar_campos_incorrectos(respuesta, "title")
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("priority", None),
+        ("status", None),
+        ("effort_hours", None),
+        ("assigned_to", 123),
+    ],
+)
+def test_ca99_nulo_o_tipo_incorrecto_da_422(
+    cliente_sin_relanzar, campo, valor
+):
+    respuesta = cliente_sin_relanzar.post(
+        "/tasks", json={"title": "A", campo: valor}
+    )
+
+    comprobar_campos_incorrectos(respuesta, campo)
+
+
 # --- efectos de la peticion
 
 
@@ -198,6 +265,14 @@ def test_ca31_id_enviado_al_crear_se_ignora(cliente_sin_relanzar):
     tarea = crear_tarea(cliente_sin_relanzar, {"id": 50, "title": "A"})
 
     assert tarea["id"] == 1
+
+
+def test_ca96_campo_desconocido_no_se_guarda(cliente_sin_relanzar, ruta_db):
+    crear_tarea(cliente_sin_relanzar, {"title": "A", "color": "rojo"})
+
+    assert leer_fichero_de_datos(ruta_db)["tareas"] == [
+        {"id": 1, "title": "A", **VALORES_POR_DEFECTO}
+    ]
 
 
 # --- formato de los errores
@@ -240,3 +315,35 @@ def test_ca90_cuerpo_entero_no_valido_da_422(cliente_sin_relanzar, cuerpo):
     for error in leer_errores_422(respuesta):
         assert set(error) == CAMPOS_DE_UN_ERROR
         assert error["loc"][0] == "body"
+
+
+def test_ca94_cuerpo_que_no_es_utf8_da_400(cliente_sin_relanzar):
+    respuesta = cliente_sin_relanzar.post("/tasks", **PETICION_NO_UTF8)
+
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {
+        "detail": "There was an error parsing the body"
+    }
+
+
+@pytest.mark.parametrize(
+    "peticion",
+    [
+        pytest.param(PETICION_SIN_CUERPO, id="sin cuerpo"),
+        pytest.param(PETICION_EN_TEXTO_PLANO, id="texto plano"),
+    ],
+)
+def test_ca95_cuerpo_ausente_o_no_json_da_422(cliente_sin_relanzar, peticion):
+    respuesta = cliente_sin_relanzar.post("/tasks", **peticion)
+
+    for error in comprobar_formato_de_errores(respuesta):
+        assert error["loc"][0] == "body"
+
+
+def test_ca102_el_error_no_repite_el_dato_recibido(cliente_sin_relanzar):
+    respuesta = cliente_sin_relanzar.post(
+        "/tasks", json={"title": "A", "priority": "valor-recibido-123"}
+    )
+
+    assert respuesta.status_code == 422
+    assert "valor-recibido-123" not in respuesta.text

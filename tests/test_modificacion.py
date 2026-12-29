@@ -3,13 +3,18 @@
 import pytest
 
 from tests.utilidades import (
+    PETICION_EN_TEXTO_PLANO,
+    PETICION_NO_UTF8,
+    PETICION_SIN_CUERPO,
     TODOS_LOS_DATOS,
     VALORES_POR_DEFECTO,
     arrancar,
     comprobar_campos_incorrectos,
+    comprobar_formato_de_errores,
     crear_tarea,
     modificar_con_guardado_fallido,
     modificar_tarea,
+    peticion_json,
     reiniciar,
 )
 
@@ -184,6 +189,56 @@ def test_ca92_dato_no_valido_en_tarea_inexistente_da_422(cliente):
     )
 
     comprobar_campos_incorrectos(respuesta, "priority")
+
+
+def test_ca117_cuerpo_que_no_es_utf8_da_400(cliente):
+    crear_tarea(cliente, {"title": "A"})
+
+    respuesta = cliente.put("/tasks/1", **PETICION_NO_UTF8)
+
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {
+        "detail": "There was an error parsing the body"
+    }
+
+
+@pytest.mark.parametrize(
+    "peticion",
+    [
+        pytest.param(peticion_json('{"title": '), id="json mal escrito"),
+        pytest.param(peticion_json("[]"), id="lista"),
+        pytest.param(PETICION_SIN_CUERPO, id="sin cuerpo"),
+        pytest.param(PETICION_EN_TEXTO_PLANO, id="texto plano"),
+    ],
+)
+def test_ca118_cuerpo_entero_no_valido_da_422(cliente, peticion):
+    crear_tarea(cliente, {"title": "A"})
+
+    respuesta = cliente.put("/tasks/1", **peticion)
+
+    for error in comprobar_formato_de_errores(respuesta):
+        assert error["loc"][0] == "body"
+
+
+@pytest.mark.parametrize(
+    ("id_tarea", "datos", "codigo"),
+    [
+        pytest.param(
+            1, {"title": "B", "priority": "urgente"}, 422, id="no valida"
+        ),
+        pytest.param(999, {"title": "B"}, 404, id="inexistente"),
+    ],
+)
+def test_ca119_modificacion_rechazada_no_cambia_el_fichero(
+    cliente, ruta_db, id_tarea, datos, codigo
+):
+    crear_tarea(cliente, {"title": "A"})
+    contenido_previo = ruta_db.read_bytes()
+
+    respuesta = cliente.put(f"/tasks/{id_tarea}", json=datos)
+
+    assert respuesta.status_code == codigo
+    assert ruta_db.read_bytes() == contenido_previo
 
 
 # --- guardado fallido
