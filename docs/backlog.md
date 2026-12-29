@@ -18,11 +18,11 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-08 | Instalar y arrancar siguiendo el README | Alta | S | Terminada (sprint 02) |
 | HU-09 | Documentar el uso de asistentes de IA | Media | S | Terminada (sprint 02) |
 | HU-10 | Preparar la entrega del proyecto | Media | S | Terminada (sprint 02) |
-| HU-11 | Crear una subtarea | Alta | M | Pendiente |
-| HU-12 | Mover una tarea | Alta | M | Pendiente |
-| HU-13 | Conservar la jerarquía al reiniciar | Alta | M | Pendiente |
-| HU-14 | Ver las subtareas y la ruta | Alta | S | Pendiente |
-| HU-15 | Eliminar en cascada | Alta | M | Pendiente |
+| HU-11 | Crear una subtarea | Alta | M | En sprint 03 |
+| HU-12 | Mover una tarea | Alta | M | En sprint 03 |
+| HU-13 | Conservar la jerarquía al reiniciar | Alta | M | En sprint 03 |
+| HU-14 | Ver las subtareas y la ruta | Alta | S | En sprint 03 |
+| HU-15 | Eliminar en cascada | Alta | M | En sprint 03 |
 | HU-16 | Filtrar el listado | Media | M | Pendiente |
 | HU-17 | Ver el progreso | Media | M | Pendiente |
 | HU-18 | Ver el árbol | Media | M | Pendiente |
@@ -269,10 +269,11 @@ Como usuario, quiero cambiar una tarea de padre para reorganizar el trabajo sin 
 - **HU-12-C4:** si el nuevo padre no existe, por ejemplo el 999, la modificación se rechaza por no ser válida (422) y nada cambia.
 - **HU-12-C5:** si se forma un ciclo, la modificación se rechaza (409) y nada cambia: por ejemplo, si el nuevo padre es la propia tarea o una de sus descendientes.
 - **HU-12-C6:** si la tarea movida o alguna de sus descendientes pasa del nivel 10, la modificación se rechaza (409) y nada cambia.
+- **HU-12-C7:** si la tarea que modifico no existe y el padre que indico tampoco, la modificación se rechaza por no ser válida (422), no se avisa de que la tarea no se ha encontrado (404), igual que en HU-06-C5. Nada cambia.
 
 **Choca con:** nada; C3 aplica RN-09
 **Datos ya guardados:** no cambia el formato, aparte del dato que añade HU-11
-**Dudas:** ninguna
+**Dudas:** ninguna; el humano decidió C7 el 2026-12-29
 
 Depende de HU-11.
 
@@ -328,10 +329,11 @@ Como usuario, quiero eliminar una tarea junto con todas sus descendientes para d
 - **HU-15-C4:** si la tarea no existe, se avisa de que no se ha encontrado (404) y no se borra nada.
 - **HU-15-C5:** si la eliminación no se puede guardar, se avisa como en HU-07-C6 y no se borra ninguna.
 - **HU-15-C6:** no se reutiliza el identificador de ninguna de las tareas eliminadas, tampoco después de reiniciar.
+- **HU-15-C7:** si el valor de `cascade` no es válido, por ejemplo `cascade=abc`, la petición se rechaza (422) y no se borra nada.
 
 **Choca con:** RN-10: "eliminar borra la tarea de forma definitiva. Las demás no cambian"; con la cascada también se borran las descendientes. El humano aprobó el 2026-12-29 sustituirla por una regla nueva, común con HU-11; los identificadores siguen sin reutilizarse
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna
+**Dudas:** ninguna; el humano decidió C7 el 2026-12-29
 
 Depende de HU-11.
 
