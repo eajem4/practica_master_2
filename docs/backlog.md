@@ -465,7 +465,7 @@ Como usuario, quiero completar una tarea y todas sus descendientes de una vez pa
 - **HU-21-C5:** *retirado por el humano el 2026-12-29; el número no se reutiliza.* Rechazaba (409) completar la tarea si su padre estaba completado y ella no.
 - **HU-21-C6:** si su padre está completado y ella no, algo que solo ocurre con datos anteriores a HU-20, se completa igual, con todas sus descendientes.
 
-**Diferencia con la propuesta:** la historia 5.2 de `docs/propuesta-subtareas.md` incluye el rechazo de C5. Quitarlo es una decisión posterior del humano (2026-12-29), no un olvido: completar la tarea corrige esos datos, y HU-20 ya permite hacerlo con una modificación normal.
+**Motivo de retirar C5:** es una decisión del humano (2026-12-29), ya recogida en la historia 5.2 de `docs/propuesta-subtareas.md`, no un olvido: completar la tarea corrige esos datos, y HU-20 ya permite hacerlo con una modificación normal.
 
 **Choca con:** "Fuera de alcance" (sección 2 de la spec): "Modificar solo algunos datos de una tarea: la modificación sustituye la tarea entera (RN-09)". Esta operación cambia solo el estado. El humano la aprobó como excepción el 2026-12-29; RN-09 sigue igual para `PUT`
 **Datos ya guardados:** no cambia el formato
