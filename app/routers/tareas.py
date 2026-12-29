@@ -29,23 +29,32 @@ FORMA_UN_CICLO = (
 
 
 def documentar_error(
-    codigo: int, descripcion: str, mensaje: str
+    codigo: int, descripcion: str, *mensajes: str
 ) -> Respuestas:
     """Describe una respuesta de error para el esquema OpenAPI.
 
     Args:
         codigo: Código HTTP de la respuesta.
         descripcion: Cuándo se produce el error.
-        mensaje: Texto de `detail` que se muestra como ejemplo.
+        mensajes: Textos de `detail` que se muestran como ejemplo.
 
     Returns:
         La respuesta, con el formato del parámetro `responses` de FastAPI.
     """
+    contenido: dict[str, Any]
+    if len(mensajes) == 1:
+        contenido = {"example": {"detail": mensajes[0]}}
+    else:
+        contenido = {
+            "examples": {
+                mensaje: {"value": {"detail": mensaje}} for mensaje in mensajes
+            }
+        }
     return {
         codigo: {
             "model": RespuestaError,
             "description": descripcion,
-            "content": {"application/json": {"example": {"detail": mensaje}}},
+            "content": {"application/json": contenido},
         }
     }
 
@@ -60,6 +69,22 @@ ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
     status.HTTP_404_NOT_FOUND,
     "Ninguna tarea tiene ese identificador.",
     NO_ENCONTRADA,
+)
+ERROR_NIVELES = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "El padre está en el último nivel permitido; no cambia nada.",
+    DEMASIADOS_NIVELES,
+)
+ERROR_MOVER = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "Se forma un ciclo o se supera el máximo de niveles; no cambia nada.",
+    FORMA_UN_CICLO,
+    DEMASIADOS_NIVELES,
+)
+ERROR_SUBTAREAS = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "La tarea tiene subtareas y no se pide la cascada; no cambia nada.",
+    TIENE_SUBTAREAS,
 )
 ERROR_GUARDAR: Respuestas = documentar_error(
     status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -141,7 +166,7 @@ def error_ciclo():
     "",
     response_model=Task,
     status_code=status.HTTP_201_CREATED,
-    responses={**ERROR_CUERPO, **ERROR_GUARDAR},
+    responses={**ERROR_CUERPO, **ERROR_NIVELES, **ERROR_GUARDAR},
 )
 def crear_tarea(datos: TaskCreate) -> Task:
     """Crea una tarea y la devuelve con su identificador.
@@ -208,6 +233,7 @@ def listar_tareas() -> list[Task]:
     "/{id}/subtasks",
     response_model=list[Task],
     status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
 )
 def listar_subtareas(id: IdTarea):
     subtareas = storage.listar_subtareas(id)
@@ -220,6 +246,7 @@ def listar_subtareas(id: IdTarea):
     "/{id}/ancestors",
     response_model=list[Task],
     status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
 )
 def listar_ruta(id: IdTarea):
     ruta = storage.listar_ruta(id)
@@ -232,7 +259,12 @@ def listar_ruta(id: IdTarea):
     "/{id}",
     response_model=Task,
     status_code=status.HTTP_200_OK,
-    responses={**ERROR_CUERPO, **ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_MOVER,
+        **ERROR_GUARDAR,
+    },
 )
 def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     """Sustituye todos los datos de una tarea, salvo su identificador.
@@ -271,7 +303,7 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     "/{id}",
     response_model=None,
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={**ERROR_NO_ENCONTRADA, **ERROR_ELIMINAR},
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_SUBTAREAS, **ERROR_ELIMINAR},
 )
 def eliminar_tarea(id: IdTarea, cascade: bool = False) -> None:
     """Elimina de forma definitiva la tarea indicada.
