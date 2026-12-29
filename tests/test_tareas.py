@@ -5,7 +5,7 @@ from tests.utilidades import (
     VALORES_POR_DEFECTO,
     crear_tarea,
     enviar_con_guardado_fallido,
-    leer_tareas_guardadas,
+    leer_fichero_de_datos,
 )
 
 # --- alta
@@ -21,9 +21,12 @@ def test_ca01_crear_solo_con_titulo_aplica_valores_por_defecto(cliente):
 def test_ca02_crear_solo_con_titulo_guarda_la_tarea_en_el_fichero(cliente, ruta_db):
     crear_tarea(cliente, {"title": "Preparar informe"})
 
-    assert leer_tareas_guardadas(ruta_db) == [
-        {"id": 1, "title": "Preparar informe", **VALORES_POR_DEFECTO}
-    ]
+    assert leer_fichero_de_datos(ruta_db) == {
+        "ultimo_id": 1,
+        "tareas": [
+            {"id": 1, "title": "Preparar informe", **VALORES_POR_DEFECTO}
+        ],
+    }
 
 
 def test_ca03_crear_con_todos_los_datos_devuelve_los_valores_enviados(cliente):
@@ -73,9 +76,10 @@ def test_ca07_alta_rechazada_no_cambia_el_fichero(cliente, ruta_db):
     respuesta = cliente.post("/tasks", json={"description": "Sin título"})
 
     assert respuesta.status_code == 422
-    assert leer_tareas_guardadas(ruta_db) == [
-        {"id": 1, "title": "A", **VALORES_POR_DEFECTO}
-    ]
+    assert leer_fichero_de_datos(ruta_db) == {
+        "ultimo_id": 1,
+        "tareas": [{"id": 1, "title": "A", **VALORES_POR_DEFECTO}],
+    }
 
 
 def test_ca08_alta_rechazada_no_consume_id(cliente):
@@ -93,9 +97,11 @@ def test_ca15_crear_otra_tarea_conserva_la_anterior_en_el_fichero(cliente, ruta_
 
     crear_tarea(cliente, TODOS_LOS_DATOS)
 
-    guardadas = leer_tareas_guardadas(ruta_db)
+    contenido = leer_fichero_de_datos(ruta_db)
+    assert set(contenido) == {"ultimo_id", "tareas"}
+    assert contenido["ultimo_id"] == 2
     # La spec no fija el orden dentro del fichero: se compara por id.
-    assert sorted(guardadas, key=lambda tarea: tarea["id"]) == [
+    assert sorted(contenido["tareas"], key=lambda tarea: tarea["id"]) == [
         {"id": 1, "title": "A", **VALORES_POR_DEFECTO},
         {"id": 2, **TODOS_LOS_DATOS},
     ]
