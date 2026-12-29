@@ -3,9 +3,10 @@
 También carga las tareas al arrancar y define el formato de los errores 422.
 """
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -14,7 +15,18 @@ from app.routers import tareas
 
 
 @asynccontextmanager
-async def ciclo_de_vida(app):
+async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
+    """Carga las tareas al arrancar, antes de atender peticiones.
+
+    Args:
+        app: Aplicación que arranca; FastAPI la pasa siempre.
+
+    Yields:
+        El control a la aplicación mientras está en marcha.
+
+    Raises:
+        ErrorCarga: Si no se puede cargar el fichero; la API no arranca.
+    """
     storage.cargar()
     yield
 
@@ -24,7 +36,18 @@ app.include_router(tareas.router)
 
 
 @app.exception_handler(RequestValidationError)
-def responder_datos_no_validos(request, error):
+def responder_datos_no_validos(
+    request: Request, error: RequestValidationError
+) -> JSONResponse:
+    """Responde 422 solo con `type`, `loc` y `msg` de cada error.
+
+    Args:
+        request: Petición rechazada; FastAPI la pasa siempre.
+        error: Errores de validación de la petición.
+
+    Returns:
+        La respuesta 422 en JSON.
+    """
     # El dato recibido no se repite: puede no ser representable en JSON.
     errores = [
         {"type": e["type"], "loc": e["loc"], "msg": e["msg"]}

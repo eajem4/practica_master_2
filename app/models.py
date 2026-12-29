@@ -1,7 +1,7 @@
 """Modelos Pydantic de la API de tareas."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeAlias
 
 from pydantic import (
     AfterValidator,
@@ -12,7 +12,18 @@ from pydantic import (
 )
 
 
-def validar_unicode(texto):
+def validar_unicode(texto: str) -> str:
+    """Comprueba que un texto se puede escribir en UTF-8.
+
+    Args:
+        texto: Texto recibido.
+
+    Returns:
+        El mismo texto, sin cambios.
+
+    Raises:
+        ValueError: Si el texto no es Unicode válido.
+    """
     try:
         texto.encode("utf-8")
     except UnicodeEncodeError:
@@ -20,13 +31,38 @@ def validar_unicode(texto):
     return texto
 
 
-def validar_titulo(titulo):
+def validar_titulo(titulo: str) -> str:
+    """Comprueba que un título no está vacío ni en blanco.
+
+    Args:
+        titulo: Título recibido.
+
+    Returns:
+        El mismo título, sin recortar sus espacios.
+
+    Raises:
+        ValueError: Si el título está vacío o solo tiene espacios.
+    """
     if not titulo.strip():
         raise ValueError("El título no puede estar en blanco")
     return titulo
 
 
-def convertir_horas(horas):
+def convertir_horas(horas: object) -> object:
+    """Convierte en número las horas recibidas como texto decimal.
+
+    Rechaza los booleanos, que Pydantic convertiría en 0 o 1. Los demás
+    valores se devuelven sin cambios para que los valide Pydantic.
+
+    Args:
+        horas: Valor recibido, de cualquier tipo.
+
+    Returns:
+        El número que representa el texto, o el mismo valor si no es texto.
+
+    Raises:
+        ValueError: Si es un booleano o un texto que no es un número decimal.
+    """
     if isinstance(horas, bool):
         raise ValueError("Las horas deben ser un número")
     if isinstance(horas, str):
@@ -36,15 +72,17 @@ def convertir_horas(horas):
     return horas
 
 
-Texto = Annotated[str, AfterValidator(validar_unicode)]
-Titulo = Annotated[Texto, AfterValidator(validar_titulo)]
-Horas = Annotated[
+Texto: TypeAlias = Annotated[str, AfterValidator(validar_unicode)]
+Titulo: TypeAlias = Annotated[Texto, AfterValidator(validar_titulo)]
+Horas: TypeAlias = Annotated[
     float,
     Field(ge=0, allow_inf_nan=False),
     BeforeValidator(convertir_horas),
 ]
-Prioridad = Literal["baja", "media", "alta", "bloqueante"]
-Estado = Literal["pendiente", "en progreso", "en revisión", "completada"]
+Prioridad: TypeAlias = Literal["baja", "media", "alta", "bloqueante"]
+Estado: TypeAlias = Literal[
+    "pendiente", "en progreso", "en revisión", "completada"
+]
 
 
 class TaskCreate(BaseModel):

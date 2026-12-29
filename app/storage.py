@@ -24,12 +24,22 @@ class ErrorGuardado(Exception):
 
 
 class ErrorCarga(Exception):
-    pass
+    """No se han podido cargar las tareas del fichero de datos."""
 
 
 class FicheroDatos(BaseModel):
-    ultimo_id: int = Field(default=0, ge=0, strict=True)
-    tareas: list[Task]
+    """Contenido del fichero de datos.
+
+    `ultimo_id` es opcional porque los ficheros del sprint 1 no lo tienen.
+    """
+
+    ultimo_id: int = Field(
+        default=0,
+        ge=0,
+        strict=True,
+        description="Último identificador asignado.",
+    )
+    tareas: list[Task] = Field(description="Todas las tareas guardadas.")
 
 
 def reset() -> None:
@@ -42,7 +52,17 @@ def reset() -> None:
     siguiente_id = 1
 
 
-def leer_fichero():
+def leer_fichero() -> FicheroDatos:
+    """Lee y valida el contenido de `RUTA_DB`.
+
+    Returns:
+        Los datos del fichero, o unos datos sin tareas si no existe.
+
+    Raises:
+        OSError: Si el fichero existe pero no se puede leer.
+        ValueError: Si no es JSON en UTF-8, no cumple el formato o repite
+            algún id.
+    """
     try:
         texto = RUTA_DB.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -54,7 +74,16 @@ def leer_fichero():
     return datos
 
 
-def explicar(error):
+def explicar(error: Exception) -> str:
+    """Resume en una línea por qué no se ha podido cargar el fichero.
+
+    Args:
+        error: Error producido al leer o validar el fichero.
+
+    Returns:
+        El motivo, que nunca está vacío. Si es un error de validación,
+        nombra cada campo incorrecto.
+    """
     if isinstance(error, ValidationError):
         return "; ".join(
             f"{'.'.join(map(str, e['loc'])) or 'contenido'}: {e['msg']}"
@@ -139,7 +168,20 @@ def crear(datos: TaskCreate) -> Task:
     return tarea
 
 
-def modificar(id, datos):
+def modificar(id: int, datos: TaskCreate) -> Task | None:
+    """Sustituye todos los datos de una tarea, salvo su id.
+
+    Args:
+        id: Identificador de la tarea.
+        datos: Datos nuevos; los opcionales no enviados llevan su valor por
+            defecto.
+
+    Returns:
+        La tarea modificada, o `None` si ninguna tiene ese id.
+
+    Raises:
+        ErrorGuardado: Si no se puede guardar; la tarea no cambia.
+    """
     with cerrojo:
         if id not in tareas:
             return None
@@ -150,7 +192,18 @@ def modificar(id, datos):
     return tarea
 
 
-def eliminar(id):
+def eliminar(id: int) -> bool:
+    """Elimina una tarea de forma definitiva; su id no se reutiliza.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        `True` si se ha eliminado, o `False` si ninguna tiene ese id.
+
+    Raises:
+        ErrorGuardado: Si no se puede guardar; la tarea no se elimina.
+    """
     with cerrojo:
         if id not in tareas:
             return False
