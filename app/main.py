@@ -6,6 +6,7 @@ completa el esquema OpenAPI.
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -61,7 +62,15 @@ def responder_datos_no_validos(
     )
 
 
-def generar_esquema():
+def generar_esquema() -> dict[str, Any]:
+    """Genera el esquema OpenAPI con el ejemplo completo de `TaskCreate`.
+
+    FastAPI quita los valores `null` de los ejemplos, así que el de
+    `TaskCreate` perdería `parent_id` (CA-198). Aquí se repone el original.
+
+    Returns:
+        El esquema que se publica en `/openapi.json` y usa `/docs`.
+    """
     esquema = FastAPI.openapi(app)
     entrada = esquema["components"]["schemas"]["TaskCreate"]
     entrada["examples"] = TaskCreate.model_json_schema()["examples"]

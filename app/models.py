@@ -83,7 +83,7 @@ Prioridad: TypeAlias = Literal["baja", "media", "alta", "bloqueante"]
 Estado: TypeAlias = Literal[
     "pendiente", "en progreso", "en revisión", "completada"
 ]
-IdPadre = Annotated[int, Field(ge=1, strict=True)]
+IdPadre: TypeAlias = Annotated[int, Field(ge=1, strict=True)]
 
 
 class TaskCreate(BaseModel):
