@@ -25,7 +25,7 @@ Aprobada por Carlos el 2026-12-29. No hay nada programado ni probado. La spec de
 
 ## Bloque 4. Consulta y seguimiento
 
-Solo lee datos: no cambia nada guardado.
+Las consultas solo leen datos. Además, por decisión posterior de Carlos (2026-12-30), el nombre de la persona asignada se guarda sin espacios al principio ni al final, y un nombre vacío queda sin asignar.
 
 | # | Historia | Comportamiento | Rechazos | Tamaño |
 |---|---|---|---|---|
