@@ -12,7 +12,7 @@ def ruta_db(tmp_path, monkeypatch):
     """Aisla cada prueba: fichero de datos temporal y estado vacio.
 
     Es automatica para que ninguna prueba pueda escribir en db/tareas.json.
-    El fichero no se crea: la spec (RN-03) exige crearlo al guardar.
+    El fichero no se crea: la spec (RN-06) exige crearlo al guardar.
     """
     ruta = tmp_path / "tareas.json"
     monkeypatch.setattr(storage, "RUTA_DB", ruta)

@@ -1,10 +1,92 @@
 """Modelos Pydantic de la API de tareas."""
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from typing import Annotated, Literal, TypeAlias
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+)
+
+
+def validar_unicode(texto: str) -> str:
+    """Comprueba que un texto se puede escribir en UTF-8.
+
+    Args:
+        texto: Texto recibido.
+
+    Returns:
+        El mismo texto, sin cambios.
+
+    Raises:
+        ValueError: Si el texto no es Unicode válido.
+    """
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("El texto no es Unicode válido") from None
+    return texto
+
+
+def validar_titulo(titulo: str) -> str:
+    """Comprueba que un título no está vacío ni en blanco.
+
+    Args:
+        titulo: Título recibido.
+
+    Returns:
+        El mismo título, sin recortar sus espacios.
+
+    Raises:
+        ValueError: Si el título está vacío o solo tiene espacios.
+    """
+    if not titulo.strip():
+        raise ValueError("El título no puede estar en blanco")
+    return titulo
+
+
+def convertir_horas(horas: object) -> object:
+    """Convierte en número las horas recibidas como texto decimal.
+
+    Rechaza los booleanos, que Pydantic convertiría en 0 o 1. Los demás
+    valores se devuelven sin cambios para que los valide Pydantic.
+
+    Args:
+        horas: Valor recibido, de cualquier tipo.
+
+    Returns:
+        El número que representa el texto, o el mismo valor si no es texto.
+
+    Raises:
+        ValueError: Si es un booleano o un texto que no es un número decimal.
+    """
+    if isinstance(horas, bool):
+        raise ValueError("Las horas deben ser un número")
+    if isinstance(horas, str):
+        if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", horas):
+            raise ValueError("Las horas deben ser un número decimal")
+        return float(horas)
+    return horas
+
+
+Texto: TypeAlias = Annotated[str, AfterValidator(validar_unicode)]
+Titulo: TypeAlias = Annotated[Texto, AfterValidator(validar_titulo)]
+Horas: TypeAlias = Annotated[
+    float,
+    Field(ge=0, allow_inf_nan=False),
+    BeforeValidator(convertir_horas),
+]
+Prioridad: TypeAlias = Literal["baja", "media", "alta", "bloqueante"]
+Estado: TypeAlias = Literal[
+    "pendiente", "en progreso", "en revisión", "completada"
+]
 
 
 class TaskCreate(BaseModel):
-    """Datos de entrada para crear una tarea.
+    """Datos de entrada para crear o modificar una tarea.
 
     Solo `title` es obligatorio; el resto toma su valor por defecto.
     """
@@ -24,24 +106,24 @@ class TaskCreate(BaseModel):
         }
     )
 
-    title: str = Field(description="Título breve de la tarea.")
-    description: str = Field(
+    title: Titulo = Field(description="Título breve de la tarea.")
+    description: Texto = Field(
         default="", description="Texto que describe la tarea."
     )
-    priority: str = Field(
+    priority: Prioridad = Field(
         default="media",
         description="Prioridad: baja, media, alta o bloqueante.",
     )
-    effort_hours: float = Field(
+    effort_hours: Horas = Field(
         default=0, description="Horas estimadas; admite decimales."
     )
-    status: str = Field(
+    status: Estado = Field(
         default="pendiente",
         description=(
             "Estado: pendiente, en progreso, en revisión o completada."
         ),
     )
-    assigned_to: str | None = Field(
+    assigned_to: Texto | None = Field(
         default=None,
         description="Persona asignada; null si la tarea está sin asignar.",
     )
@@ -67,4 +149,12 @@ class Task(TaskCreate):
         }
     )
 
-    id: int = Field(description="Identificador único de la tarea.")
+    id: int = Field(
+        ge=1, strict=True, description="Identificador único de la tarea."
+    )
+
+
+class RespuestaError(BaseModel):
+    """Cuerpo de las respuestas de error, salvo las 422."""
+
+    detail: str = Field(description="Explicación del error.")
