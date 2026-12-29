@@ -69,6 +69,42 @@ def reset() -> None:
     siguiente_id = 1
 
 
+def comprobar_padres(padres):
+    for id, padre in padres.items():
+        if padre is not None and padre not in padres:
+            raise ValueError(
+                f"parent_id: la tarea {id} tiene un padre que no existe"
+            )
+
+
+def comprobar_ciclos(padres):
+    revisadas = set()
+    for id in padres:
+        recorrido = set()
+        while id is not None and id not in revisadas:
+            if id in recorrido:
+                raise ValueError(
+                    f"parent_id: la tarea {id} forma parte de un ciclo"
+                )
+            recorrido.add(id)
+            id = padres[id]
+        revisadas |= recorrido
+
+
+def comprobar_niveles(padres):
+    for id in padres:
+        nivel = 0
+        actual = id
+        while actual is not None:
+            nivel += 1
+            if nivel > NIVEL_MAXIMO:
+                raise ValueError(
+                    f"parent_id: la tarea {id} supera el máximo de "
+                    f"{NIVEL_MAXIMO} niveles"
+                )
+            actual = padres[actual]
+
+
 def leer_fichero() -> FicheroDatos:
     """Lee y valida el contenido de `RUTA_DB`.
 
@@ -77,8 +113,9 @@ def leer_fichero() -> FicheroDatos:
 
     Raises:
         OSError: Si el fichero existe pero no se puede leer.
-        ValueError: Si no es JSON en UTF-8, no cumple el formato o repite
-            algún id.
+        ValueError: Si no es JSON en UTF-8, no cumple el formato, repite
+            algún id o su jerarquía no es válida: un padre que no existe, un
+            ciclo o demasiados niveles.
     """
     try:
         texto = RUTA_DB.read_text(encoding="utf-8")
@@ -88,6 +125,10 @@ def leer_fichero() -> FicheroDatos:
     ids = [tarea.id for tarea in datos.tareas]
     if len(set(ids)) < len(ids):
         raise ValueError("hay varias tareas con el mismo id")
+    padres = {tarea.id: tarea.parent_id for tarea in datos.tareas}
+    comprobar_padres(padres)
+    comprobar_ciclos(padres)
+    comprobar_niveles(padres)
     return datos
 
 
