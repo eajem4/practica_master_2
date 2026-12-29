@@ -84,7 +84,7 @@ cat db/tareas.json
 .venv/bin/python -B -m mypy --cache-dir=/dev/null app
 
 # Line length: must show nothing
-awk 'length > 79 {print FILENAME":"FNR}' $(find app -name '*.py')
+LC_ALL=C.UTF-8 grep -rnE '^.{80,}$' app --include='*.py'
 
 # Linters ONLY if they are configured in the project (see "Rule precedence")
 .venv/bin/python -B -m ruff check --no-fix --no-cache .

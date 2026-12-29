@@ -18,11 +18,11 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-08 | Instalar y arrancar siguiendo el README | Alta | S | Terminada (sprint 02) |
 | HU-09 | Documentar el uso de asistentes de IA | Media | S | Terminada (sprint 02) |
 | HU-10 | Preparar la entrega del proyecto | Media | S | Terminada (sprint 02) |
-| HU-11 | Crear una subtarea | Alta | M | En sprint 03 |
-| HU-12 | Mover una tarea | Alta | M | En sprint 03 |
-| HU-13 | Conservar la jerarquía al reiniciar | Alta | M | En sprint 03 |
-| HU-14 | Ver las subtareas y la ruta | Alta | S | En sprint 03 |
-| HU-15 | Eliminar en cascada | Alta | M | En sprint 03 |
+| HU-11 | Crear una subtarea | Alta | M | Terminada (sprint 03) |
+| HU-12 | Mover una tarea | Alta | M | Terminada (sprint 03) |
+| HU-13 | Conservar la jerarquía al reiniciar | Alta | M | Terminada (sprint 03) |
+| HU-14 | Ver las subtareas y la ruta | Alta | S | Terminada (sprint 03) |
+| HU-15 | Eliminar en cascada | Alta | M | Terminada (sprint 03) |
 | HU-16 | Filtrar el listado | Media | M | Pendiente |
 | HU-17 | Ver el progreso | Media | M | Pendiente |
 | HU-18 | Ver el árbol | Media | M | Pendiente |
@@ -110,7 +110,7 @@ Como usuario, quiero que se rechacen los datos no válidos al crear una tarea pa
 - **HU-04-C1:** se aceptan las prioridades `baja`, `media`, `alta` y `bloqueante`; con cualquier otra, por ejemplo "urgente", la tarea se rechaza.
 - **HU-04-C2:** se aceptan los estados `pendiente`, `en progreso`, `en revisión` y `completada`; con cualquier otro, por ejemplo "cancelada", la tarea se rechaza.
 - **HU-04-C3:** se aceptan horas de esfuerzo decimales, como 1.5, y también 0; si son negativas, como -1, la tarea se rechaza.
-- **HU-04-C4:** si un dato no es del tipo esperado, por ejemplo "muchas" o `true` como horas de esfuerzo, la tarea se rechaza. La única excepción son las horas escritas como texto (HU-04-C11). Un dato con valor `null` también se rechaza, salvo la persona asignada, que con `null` queda sin asignar.
+- **HU-04-C4:** si un dato no es del tipo esperado, por ejemplo "muchas" o `true` como horas de esfuerzo, la tarea se rechaza. La única excepción son las horas escritas como texto (HU-04-C11). Un dato con valor `null` también se rechaza, con dos excepciones: la persona asignada, que con `null` queda sin asignar, y la tarea padre, que con `null` deja la tarea como principal (HU-11-C2).
 - **HU-04-C5:** cuando una tarea se rechaza, la respuesta indica cada dato incorrecto, sin repetir el valor recibido (P-10), la lista de tareas queda como estaba y no se gasta ningún identificador.
 - **HU-04-C6:** si el título está vacío o formado solo por espacios en blanco, incluidos tabuladores y saltos de línea, la tarea se rechaza. Los textos válidos se guardan como se envían, sin recortar espacios: el título `" A "` se guarda como `" A "`.
 - **HU-04-C7:** si envío un identificador al crear, por ejemplo el 50, se ignora: la tarea se crea con el que le corresponde según el sistema. También se ignora, y no se guarda, cualquier dato que no sea de la tarea.

@@ -1,8 +1,8 @@
 # Sprint 03
 
-**Estado:** Aprobado (2026-12-29)
+**Estado:** Cerrado
 **Inicio:** 2026-12-29
-**Cierre:** —
+**Cierre:** 2026-12-30
 
 ## Objetivo
 
@@ -14,11 +14,11 @@ En orden de trabajo, el de `docs/propuesta-subtareas.md` (bloque 3):
 
 | ID | Historia | Tamaño | Resultado |
 |----|----------|--------|-----------|
-| HU-11 | Crear una subtarea | M | — |
-| HU-12 | Mover una tarea | M | — |
-| HU-13 | Conservar la jerarquía al reiniciar | M | — |
-| HU-14 | Ver las subtareas y la ruta | S | — |
-| HU-15 | Eliminar en cascada | M | — |
+| HU-11 | Crear una subtarea | M | Terminada |
+| HU-12 | Mover una tarea | M | Terminada |
+| HU-13 | Conservar la jerarquía al reiniciar | M | Terminada |
+| HU-14 | Ver las subtareas y la ruta | S | Terminada |
+| HU-15 | Eliminar en cascada | M | Terminada |
 
 El detalle y los criterios están en `docs/backlog.md`, junto con las reglas comunes de la ampliación ("Ampliación de subtareas: común a HU-11 a HU-23").
 
@@ -212,9 +212,27 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 ## Cierre
 
 <!-- La rellena el product-owner en modo cerrar -->
-- **Historias terminadas:**
-- **Vuelven al backlog, y por qué:**
+- **Historias terminadas:** HU-11, HU-12, HU-13, HU-14 y HU-15.
+- **Vuelven al backlog, y por qué:** ninguna.
 - **Resultados de los informes (tests, mypy, qa-tester, criticator):**
+  - Tests y mypy: 295 pruebas en verde (170 de los sprints 1 y 2 y 125 nuevas) y `mypy app` sin errores, también con `--strict`.
+  - `qa-tester`: OK con warnings. Los 105 CA del sprint (85 nuevos y 20 modificados) en OK, 0 KO y 2 WARNING, los dos en el `README.md` y ya corregidos. Sin fallos de estilo en `app/`.
+  - `criticator` (`final`): APTO CON RIESGOS, sin BLOQUEANTE. Los 31 criterios de las cinco historias tienen CA, tarea y prueba.
+    - R1, RIESGO RÚBRICA (criterio 3), aceptado por el humano el 2026-12-29: `DELETE` responde 409 si la tarea tiene subtareas y no se envía `cascade=true`. Sin subtareas sigue respondiendo 204.
+    - I1, INCOHERENCIA, corregida en este cierre: HU-04-C4 no decía que la tarea padre también admite `null`. La spec, las pruebas y el código ya eran correctos.
+    - S1, SUGERENCIA: ninguna prueba comprueba el uso simultáneo. Queda como deuda técnica; se puede valorar un CA en el sprint 5.
+    - S2, SUGERENCIA, corregida en este cierre: la orden `awk` de `.claude/agents/criticator.md` y `.claude/agents/qa-tester.md` contaba bytes y marcaba como largas líneas válidas con acentos.
+    - S3, SUGERENCIA, se deja así: en "Cobertura", a CA-09 le falta HU-01-C2 y a CA-114, HU-04-C7. No falta cobertura.
 - **Deuda técnica:**
+  - El límite de 10 niveles está en dos sitios: la constante `NIVEL_MAXIMO` y el texto del mensaje de P-15.
+  - Varias consultas sueltas de `GET /tasks/{id}` durante una eliminación en cascada pueden ver unas tareas borradas y otras no.
+  - `app/main.py` sustituye `app.openapi` para cumplir CA-198, con un `type: ignore`. Hay que revisarlo al actualizar FastAPI.
+  - No hay pruebas de uso simultáneo (S1).
+  - Sigue la deuda del cierre del sprint 02. El `criticator` deduce, sin haberlo probado, que dos puntos alcanzan a lo nuevo: W1 (un número de más de 4300 cifras da 400), a `parent_id`; y W2 (`/tasks/1.0` se trata como la tarea 1), a las rutas de subtareas y de ruta.
 - **Qué ha funcionado:**
+  - Lanzar al `desarrollador` con una sola tarea cada vez, con un commit por tarea y revisión antes de la siguiente.
+  - La revisión del plan encontró dos BLOQUEANTE antes de programar, y no hubo que reabrir ninguna spec aprobada, al contrario que en el sprint 02. La segunda revisión se limitó a los cambios y fue rápida.
+  - El `tester` comprobó con una implementación desechable que las pruebas se podían cumplir, y así detectó a tiempo el problema de CA-198.
 - **Qué cambiar en el próximo sprint:**
+  - Comprobar, antes de aprobar la spec, que FastAPI permite lo que pide cada CA sobre `/docs`. CA-198 se aprobó sin saber que FastAPI elimina los `null` de los ejemplos.
+  - Abrir una sesión nueva después de cambiar `AGENTS.md`. Varios agentes avisaron por error de que faltaba la excepción de `DELETE`, probablemente porque recibían la copia cargada al abrir la sesión.

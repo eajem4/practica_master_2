@@ -227,7 +227,7 @@ cat db/tareas.json
 .venv/bin/python -B -m mypy --cache-dir=/dev/null app
 
 # Line length: must show nothing (only in final mode)
-awk 'length > 79 {print FILENAME":"FNR}' $(find app -name '*.py')
+LC_ALL=C.UTF-8 grep -rnE '^.{80,}$' app --include='*.py'
 ```
 
 - Look at `db/tareas.json` before running the suite: if it holds tasks, do not
