@@ -1,7 +1,7 @@
 # SPEC — Gestor de tareas
 
 **Versión:** 3.1
-**Estado:** Borrador (sprint 03)
+**Estado:** Aprobada (2026-12-29)
 **Última actualización:** 2026-12-29
 
 ## 1. Objetivo
