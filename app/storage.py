@@ -212,13 +212,13 @@ def calcular_linea(id):
     return linea
 
 
-def calcular_altura(id):
-    altura = 0
+def calcular_rama(id):
+    niveles = []
     nivel = {id}
     while nivel:
-        altura += 1
+        niveles.append(nivel)
         nivel = {t.id for t in tareas.values() if t.parent_id in nivel}
-    return altura
+    return niveles
 
 
 def listar_subtareas(id):
@@ -293,7 +293,7 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
             linea = calcular_linea(datos.parent_id)
             if id in linea:
                 raise ErrorCiclo
-            if len(linea) + calcular_altura(id) > NIVEL_MAXIMO:
+            if len(linea) + len(calcular_rama(id)) > NIVEL_MAXIMO:
                 raise ErrorNiveles
         tarea = Task(id=id, **datos.model_dump())
         nuevas = {**tareas, id: tarea}
@@ -302,25 +302,30 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
     return tarea
 
 
-def eliminar(id: int) -> bool:
+def eliminar(id: int, cascada: bool = False) -> bool:
     """Elimina una tarea de forma definitiva; su id no se reutiliza.
 
     Args:
         id: Identificador de la tarea.
+        cascada: Si es `True`, elimina también todas sus descendientes.
 
     Returns:
         `True` si se ha eliminado, o `False` si ninguna tiene ese id.
 
     Raises:
-        ErrorSubtareas: Si la tarea tiene subtareas; no se elimina nada.
-        ErrorGuardado: Si no se puede guardar; la tarea no se elimina.
+        ErrorSubtareas: Si la tarea tiene subtareas y no se pide la cascada;
+            no se elimina nada.
+        ErrorGuardado: Si no se puede guardar; no se elimina nada.
     """
     with cerrojo:
         if id not in tareas:
             return False
-        if any(tarea.parent_id == id for tarea in tareas.values()):
+        niveles = calcular_rama(id)
+        if len(niveles) > 1 and not cascada:
             raise ErrorSubtareas
-        restantes = [tarea for tarea in tareas.values() if tarea.id != id]
+        rama = set().union(*niveles)
+        restantes = [t for t in tareas.values() if t.id not in rama]
         guardar(restantes, ultimo_id=siguiente_id - 1)
-        del tareas[id]
+        for eliminada in rama:
+            del tareas[eliminada]
     return True

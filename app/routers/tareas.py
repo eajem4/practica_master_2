@@ -199,7 +199,9 @@ def listar_tareas() -> list[Task]:
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    return list(storage.tareas.values())
+    # Con el cerrojo, para no ver a medias una eliminación en cascada.
+    with storage.cerrojo:
+        return list(storage.tareas.values())
 
 
 @router.get(
@@ -271,18 +273,23 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     status_code=status.HTTP_204_NO_CONTENT,
     responses={**ERROR_NO_ENCONTRADA, **ERROR_ELIMINAR},
 )
-def eliminar_tarea(id: IdTarea) -> None:
+def eliminar_tarea(id: IdTarea, cascade: bool = False) -> None:
     """Elimina de forma definitiva la tarea indicada.
+
+    Si tiene subtareas, solo se elimina con `cascade=true`, que elimina
+    también todas sus descendientes.
     \f
     Args:
         id: Identificador de la tarea.
+        cascade: Si se eliminan también todas sus descendientes.
 
     Raises:
         HTTPException: 404 si ninguna tarea tiene ese id; 409 si la tarea
-            tiene subtareas; 500 si la eliminación no se puede guardar.
+            tiene subtareas y no se pide la cascada; 500 si la eliminación no
+            se puede guardar.
     """
     try:
-        eliminada = storage.eliminar(id)
+        eliminada = storage.eliminar(id, cascade)
     except storage.ErrorSubtareas as error:
         raise error_tiene_subtareas() from error
     except storage.ErrorGuardado as error:
