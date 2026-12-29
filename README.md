@@ -29,8 +29,6 @@ La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva
 
 ## Uso
 
-> **En desarrollo (sprint 3):** las subtareas todavía no están programadas. Esto incluye `parent_id`, `cascade`, las rutas `/subtasks` y `/ancestors` y los errores 409.
-
 | Método y ruta | Qué hace | Respuesta correcta |
 |---|---|---|
 | `POST /tasks` | Crea una tarea | 201 con la tarea creada |
