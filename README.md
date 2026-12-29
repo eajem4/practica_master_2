@@ -101,7 +101,7 @@ Respuesta:
 | 400 | El cuerpo de la petición no está en UTF-8 |
 | 404 | No existe ninguna tarea con ese `id` |
 | 409 | La tarea que se quiere eliminar tiene subtareas, se superan los 10 niveles o una tarea colgaría de sí misma o de una descendiente |
-| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe o el `id` de la ruta no es un número entero |
+| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe, el `id` de la ruta no es un número entero o el valor de `cascade` no es válido |
 | 500 | El cambio no se ha podido guardar; las tareas quedan como estaban |
 
 Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{"title": "Revisar contrato", "priority": "urgente"}`:
@@ -130,7 +130,9 @@ Si el fichero está dañado, contiene datos no válidos o las relaciones entre t
 No se ha podido cargar db/tareas.json: tareas.0.priority: Input should be 'baja', 'media', 'alta' or 'bloqueante'
 ```
 
-Las tareas se cuentan desde 0: `tareas.0` es la primera del fichero. Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repite el comando. Si prefieres empezar sin tareas, mueve el fichero a otra carpeta.
+Las tareas se cuentan desde 0: `tareas.0` es la primera del fichero. En cambio, los errores de jerarquía indican el `id`: `parent_id: la tarea 7 tiene un padre que no existe` se refiere a la tarea con `id` 7.
+
+Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repite el comando. Si prefieres empezar sin tareas, mueve el fichero a otra carpeta.
 
 ## Estructura del proyecto
 
