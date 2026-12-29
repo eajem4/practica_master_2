@@ -221,6 +221,21 @@ def calcular_altura(id):
     return altura
 
 
+def listar_subtareas(id):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        return [tarea for tarea in tareas.values() if tarea.parent_id == id]
+
+
+def listar_ruta(id):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        ascendentes = calcular_linea(id)[1:]
+        return [tareas[ascendente] for ascendente in reversed(ascendentes)]
+
+
 def crear(datos: TaskCreate) -> Task:
     """Crea una tarea con el siguiente id y la guarda.
 

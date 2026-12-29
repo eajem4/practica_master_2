@@ -202,6 +202,30 @@ def listar_tareas() -> list[Task]:
     return list(storage.tareas.values())
 
 
+@router.get(
+    "/{id}/subtasks",
+    response_model=list[Task],
+    status_code=status.HTTP_200_OK,
+)
+def listar_subtareas(id: IdTarea):
+    subtareas = storage.listar_subtareas(id)
+    if subtareas is None:
+        raise error_no_encontrada()
+    return subtareas
+
+
+@router.get(
+    "/{id}/ancestors",
+    response_model=list[Task],
+    status_code=status.HTTP_200_OK,
+)
+def listar_ruta(id: IdTarea):
+    ruta = storage.listar_ruta(id)
+    if ruta is None:
+        raise error_no_encontrada()
+    return ruta
+
+
 @router.put(
     "/{id}",
     response_model=Task,
