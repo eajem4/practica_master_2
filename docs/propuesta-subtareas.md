@@ -43,7 +43,7 @@ Solo lee datos: no cambia nada guardado.
 | # | Historia | Comportamiento | Rechazos | Tamaño |
 |---|---|---|---|---|
 | 5.1 | Controlar el estado completado | Una tarea solo se completa si todas sus descendientes lo están. Tampoco se puede crear, mover o reabrir una subtarea sin completar dentro de una tarea completada | 409, sin cambiar nada | M |
-| 5.2 | Completar todo de una vez | `POST /tasks/{id}/complete` completa la tarea y todas sus descendientes | 404 si no existe; 409 si su padre está completado y ella no | S |
+| 5.2 | Completar todo de una vez | `POST /tasks/{id}/complete` completa la tarea y todas sus descendientes | 404 si no existe | S |
 | 5.3 | Crear varias subtareas a la vez | `POST /tasks/{id}/subtasks` recibe una lista y las crea todas o ninguna (201) | 404 si el padre no existe; 422 si alguna no es válida; 409 por nivel o padre completado | M |
 | 5.4 | Duplicar una tarea | `POST /tasks/{id}/duplicate` copia la tarea y sus descendientes con ids nuevos y en estado `pendiente` (201) | 404 si no existe; 409 si el padre está completado | M |
 

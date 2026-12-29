@@ -43,7 +43,9 @@ them again. The `product-owner` takes them to the stories and the `arquitecto` t
 - **`effort_hours`:** accepts decimals and rejects negative numbers.
 - **PUT:** replaces the whole task, except its `id`.
 - **DELETE** (reading of the assignment, not one of the approved points): really deletes the task
-  (204). After that, its id gives 404. It is not a soft delete.
+  (204). After that, its id gives 404. It is not a soft delete. From sprint 3 on (approved by the
+  human on 2026-12-29), a task with subtasks gives 409 and nothing is deleted, unless `cascade=true`
+  is sent, which also deletes all its descendants.
 - **Names:** the routes (`/tasks`), the JSON fields and the `Task` model are in English, because the
   assignment names them that way. The rest of the code is in Spanish.
 

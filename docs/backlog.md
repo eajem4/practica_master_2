@@ -1,6 +1,6 @@
 # Backlog
 
-Origen: `docs/PA01_entregable1.md` y las ideas del humano. El sprint 0 (esqueleto) no tiene historias.
+Origen: `docs/PA01_entregable1.md` y las ideas del humano. El sprint 0 (esqueleto) no tiene historias. HU-11 a HU-23 vienen de `docs/propuesta-subtareas.md`, aprobada por el humano el 2026-12-29.
 
 ## Resumen
 
@@ -18,8 +18,23 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-08 | Instalar y arrancar siguiendo el README | Alta | S | Terminada (sprint 02) |
 | HU-09 | Documentar el uso de asistentes de IA | Media | S | Terminada (sprint 02) |
 | HU-10 | Preparar la entrega del proyecto | Media | S | Terminada (sprint 02) |
+| HU-11 | Crear una subtarea | Alta | M | Pendiente |
+| HU-12 | Mover una tarea | Alta | M | Pendiente |
+| HU-13 | Conservar la jerarquía al reiniciar | Alta | M | Pendiente |
+| HU-14 | Ver las subtareas y la ruta | Alta | S | Pendiente |
+| HU-15 | Eliminar en cascada | Alta | M | Pendiente |
+| HU-16 | Filtrar el listado | Media | M | Pendiente |
+| HU-17 | Ver el progreso | Media | M | Pendiente |
+| HU-18 | Ver el árbol | Media | M | Pendiente |
+| HU-19 | Ver el resumen de carga de trabajo | Media | S | Pendiente |
+| HU-20 | Controlar el estado completado | Media | M | Pendiente |
+| HU-21 | Completar todo de una vez | Media | S | Pendiente |
+| HU-22 | Crear varias subtareas a la vez | Media | M | Pendiente |
+| HU-23 | Duplicar una tarea | Media | M | Pendiente |
 
 Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
+
+Reparto de la ampliación, por decisión del humano (2026-12-29): sprint 3, bloque 3 (HU-11 a HU-15); sprint 4, bloque 4 (HU-16 a HU-19); sprint 5, `último sprint`, bloque 5 (HU-20 a HU-23). El humano confirmó el mismo día la prioridad `Alta` para el bloque 3 y `Media` para los bloques 4 y 5.
 
 ## Cobertura del enunciado
 
@@ -207,3 +222,282 @@ No tiene caso de rechazo: es la entrega del proyecto, no un comportamiento de la
 **Choca con:** nada
 **Datos ya guardados:** no afecta
 **Dudas:** ninguna
+
+### Ampliación de subtareas: común a HU-11 a HU-23
+
+- Una subtarea es una tarea normal que indica cuál es su tarea padre (`parent_id`). Una tarea principal no tiene padre: su `parent_id` es `null`. Las descendientes de una tarea son sus subtareas, las subtareas de estas y así sucesivamente.
+- `GET /tasks` sin parámetros sigue devolviendo todas las tareas en una lista plana.
+- Lo calculado va en rutas propias, nunca dentro de los campos de la tarea.
+- Crear, modificar y eliminar solo tocan la tarea indicada. Lo que afecta a varias se pide de forma expresa.
+- Toda operación sobre varias tareas se hace entera o no cambia nada, tampoco si falla el guardado (como en RN-05 y RN-11).
+- Hay un máximo de 10 niveles, y la tarea principal ocupa el primero (confirmado por el humano el 2026-12-29).
+- Las listas de subtareas salen en orden creciente de identificador (confirmado por el humano el 2026-12-29).
+- Siguen valiendo las reglas ya aprobadas: por ejemplo, el aviso "Tarea no encontrada" (P-02) y el rechazo de un identificador que no es un número entero (HU-04-C10).
+
+### HU-11 — Crear una subtarea
+
+Bloque 3, sprint 3 (propuesta 3.1).
+
+Como usuario, quiero crear una tarea dentro de otra para dividir un trabajo grande en partes.
+
+**Criterios**
+- **HU-11-C1:** si existe la tarea 1 y creo otra con `parent_id` igual a 1, queda guardada como subtarea de la 1, y la respuesta muestra su `parent_id`. La tarea 1 no cambia.
+- **HU-11-C2:** si no indico padre, o envío `null`, la tarea se crea como principal y se muestra con `parent_id` igual a `null`.
+- **HU-11-C3:** si el padre no existe, por ejemplo el 999, la tarea se rechaza por no ser válida (422), no se guarda nada y no se gasta ningún identificador.
+- **HU-11-C4:** puedo crear una subtarea en el nivel 10. Si su padre ya está en el nivel 10, se rechaza (409) y no se guarda nada.
+- **HU-11-C5:** si intento eliminar una tarea que tiene subtareas, se rechaza (409) y no se borra nada. Una tarea sin subtareas se elimina como hasta ahora (204).
+- **HU-11-C6:** el listado sin parámetros muestra las tareas principales y las subtareas en una lista plana, en orden creciente de identificador.
+
+**Choca con:** el humano aprobó estos cambios el 2026-12-29:
+- RN-06: dice que cada tarea se guarda "con los siete campos de `Task`"; pasan a ser ocho. La sección 4 y HU-04-C4 solo admiten `null` en la persona asignada; también lo admitirá `parent_id`. RN-06 se sustituirá por una regla nueva que incluya `parent_id`.
+- RN-10 y "DELETE" en `AGENTS.md`: eliminar borra siempre la tarea; ahora se rechaza si tiene subtareas. RN-10 se sustituirá por una regla nueva, común con HU-15; los identificadores siguen sin reutilizarse.
+- Rúbrica, criterio 3 ("204 al borrar"): se mantiene para las tareas sin subtareas; con subtareas se responde 409.
+
+**Datos ya guardados:** `parent_id` es un dato nuevo y opcional. Los ficheros actuales se siguen cargando, con `parent_id` igual a `null`
+**Dudas:** ninguna
+
+### HU-12 — Mover una tarea
+
+Bloque 3, sprint 3 (propuesta 3.2).
+
+Como usuario, quiero cambiar una tarea de padre para reorganizar el trabajo sin volver a crearla.
+
+**Criterios**
+- **HU-12-C1:** si la tarea 3 es subtarea de la 1 y la modifico con `parent_id` igual a 2, pasa a ser subtarea de la 2.
+- **HU-12-C2:** sus descendientes se mueven con ella: siguen colgando de la misma tarea y sus datos no cambian.
+- **HU-12-C3:** si modifico una subtarea sin enviar `parent_id`, pasa a ser principal, como cualquier dato opcional que no se envía (RN-09).
+- **HU-12-C4:** si el nuevo padre no existe, por ejemplo el 999, la modificación se rechaza por no ser válida (422) y nada cambia.
+- **HU-12-C5:** si se forma un ciclo, la modificación se rechaza (409) y nada cambia: por ejemplo, si el nuevo padre es la propia tarea o una de sus descendientes.
+- **HU-12-C6:** si la tarea movida o alguna de sus descendientes pasa del nivel 10, la modificación se rechaza (409) y nada cambia.
+
+**Choca con:** nada; C3 aplica RN-09
+**Datos ya guardados:** no cambia el formato, aparte del dato que añade HU-11
+**Dudas:** ninguna
+
+Depende de HU-11.
+
+### HU-13 — Conservar la jerarquía al reiniciar
+
+Bloque 3, sprint 3 (propuesta 3.4).
+
+Como usuario, quiero que las relaciones entre mis tareas se conserven al reiniciar la aplicación para no tener que reorganizarlas.
+
+**Criterios**
+- **HU-13-C1:** si creo una tarea con subtareas y se reinicia la aplicación, cada una conserva su padre.
+- **HU-13-C2:** si el fichero de datos es anterior a las subtareas, se carga sin perder nada y todas sus tareas son principales.
+- **HU-13-C3:** si alguna tarea del fichero tiene un padre que no existe, la aplicación no arranca.
+- **HU-13-C4:** si las relaciones del fichero forman un ciclo, por ejemplo la 1 dentro de la 2 y la 2 dentro de la 1, la aplicación no arranca.
+- **HU-13-C5:** si alguna tarea del fichero está por debajo del nivel 10, la aplicación no arranca.
+- **HU-13-C6:** en los casos C3 a C5 se muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y el fichero queda como estaba.
+
+**Choca con:** RN-08, que enumera los motivos por los que la aplicación no arranca; se añaden tres. El humano aprobó el 2026-12-29 sustituirla por una versión ampliada con los tres motivos nuevos
+**Datos ya guardados:** los ficheros actuales se siguen cargando. Un fichero editado a mano con relaciones no válidas hay que corregirlo a mano
+**Dudas:** ninguna
+
+Depende de HU-11.
+
+### HU-14 — Ver las subtareas y la ruta
+
+Bloque 3, sprint 3 (propuesta 3.3).
+
+Como usuario, quiero ver las subtareas de una tarea y de qué tareas cuelga para situarla dentro del trabajo.
+
+**Criterios**
+- **HU-14-C1:** si la tarea 1 tiene las subtareas 2 y 3, y la 4 es subtarea de la 2, las subtareas de la 1 (`GET /tasks/{id}/subtasks`) son la 2 y la 3, en orden creciente de identificador (P-03), sin la 4.
+- **HU-14-C2:** si la tarea no tiene subtareas, recibo una lista vacía, no un error.
+- **HU-14-C3:** la ruta de la tarea 4 del ejemplo (`GET /tasks/{id}/ancestors`) es la 1 y la 2, en ese orden: desde la principal hasta su padre.
+- **HU-14-C4:** la ruta de una tarea principal es una lista vacía.
+- **HU-14-C5:** si la tarea no existe, por ejemplo la 999, las dos consultas avisan de que no se ha encontrado (404).
+
+**Choca con:** nada
+**Datos ya guardados:** no afecta; solo se leen
+**Dudas:** ninguna
+
+Depende de HU-11.
+
+### HU-15 — Eliminar en cascada
+
+Bloque 3, sprint 3 (propuesta 3.5).
+
+Como usuario, quiero eliminar una tarea junto con todas sus descendientes para descartar un trabajo entero de una vez.
+
+**Criterios**
+- **HU-15-C1:** si pido expresamente la eliminación en cascada (`DELETE /tasks/{id}?cascade=true`), se borran la tarea y todas sus descendientes, de cualquier nivel, y recibo una confirmación sin contenido (204).
+- **HU-15-C2:** las demás tareas no cambian, tampoco el padre de la tarea eliminada.
+- **HU-15-C3:** si no pido la cascada y la tarea tiene subtareas, se rechaza (409) y no se borra nada.
+- **HU-15-C4:** si la tarea no existe, se avisa de que no se ha encontrado (404) y no se borra nada.
+- **HU-15-C5:** si la eliminación no se puede guardar, se avisa como en HU-07-C6 y no se borra ninguna.
+- **HU-15-C6:** no se reutiliza el identificador de ninguna de las tareas eliminadas, tampoco después de reiniciar.
+
+**Choca con:** RN-10: "eliminar borra la tarea de forma definitiva. Las demás no cambian"; con la cascada también se borran las descendientes. El humano aprobó el 2026-12-29 sustituirla por una regla nueva, común con HU-11; los identificadores siguen sin reutilizarse
+**Datos ya guardados:** no cambia el formato
+**Dudas:** ninguna
+
+Depende de HU-11.
+
+### HU-16 — Filtrar el listado
+
+Bloque 4, sprint 4 (propuesta 4.3).
+
+Como usuario, quiero filtrar el listado para encontrar pronto las tareas que me interesan.
+
+**Criterios**
+- **HU-16-C1:** puedo filtrar por estado (`status`), por prioridad (`priority`) y por persona asignada (`assigned_to`): si pido el estado `pendiente`, veo solo las tareas pendientes. La persona debe coincidir exactamente: con "Ana" no aparecen las tareas de "Ana María".
+- **HU-16-C2:** puedo pedir solo las tareas principales (`root=true`). Con `root=false` no se filtra, como si no se enviara.
+- **HU-16-C3:** puedo buscar un texto en el título (`q`): con "informe" aparece "Preparar informe". No se distinguen mayúsculas ni acentos: con "revision" aparece "Revisión". La ñ sí se distingue de la n: con "ano" no aparece "año".
+- **HU-16-C4:** si combino filtros, veo solo las tareas que los cumplen todos.
+- **HU-16-C5:** el resultado es una lista plana en orden creciente de identificador. Si ninguna tarea cumple los filtros, la lista está vacía.
+- **HU-16-C6:** sin filtros, veo todas las tareas, como hasta ahora.
+- **HU-16-C7:** si el estado o la prioridad no son válidos, por ejemplo "cancelada" o "urgente", la petición se rechaza (422).
+
+**Choca con:** ninguna RN ni P, pero sí con "Fuera de alcance" (sección 2 de la spec): "Buscar o filtrar tareas". El humano aprobó el 2026-12-29 quitarlo de esa lista; gestionar usuarios o permisos sigue fuera
+**Datos ya guardados:** no afecta; solo se leen
+**Dudas:** ninguna; el humano decidió el 2026-12-29 lo que precisan C1, C2 y C3
+
+Depende de HU-11.
+
+### HU-17 — Ver el progreso
+
+Bloque 4, sprint 4 (propuesta 4.1).
+
+Como usuario, quiero ver el progreso de una tarea para saber cuánto trabajo queda.
+
+**Criterios**
+- **HU-17-C1:** al consultar el progreso (`GET /tasks/{id}/progress`), veo cuántas descendientes tiene la tarea, de cualquier nivel, en total y por cada estado.
+- **HU-17-C2:** veo las horas totales y las horas pendientes, contando las de la propia tarea y las de sus descendientes: si la tarea tiene 2 horas y sus dos subtareas 3 y 1.5, las totales son 6.5. Las pendientes son las de todas las tareas sin completar, no solo las del estado `pendiente`: si solo está completada la subtarea de 3 horas, son 3.5.
+- **HU-17-C3:** veo el porcentaje completado, redondeado a un decimal. Si la tarea tiene subtareas, es el número de descendientes completadas entre el total de descendientes, sin contar la propia tarea: 1 de 3 da 33.3 y 2 de 3 da 66.7. Solo vale 100 si están completadas todas las descendientes; mientras falte alguna, el máximo es 99.9: 1999 de 2000 da 99.9. Una tarea sin subtareas da 100 % si está completada y 0 % si no lo está.
+- **HU-17-C4:** las horas sumadas no cambian las `effort_hours` de ninguna tarea.
+- **HU-17-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
+
+**Choca con:** nada
+**Datos ya guardados:** no afecta; solo se leen
+**Dudas:** ninguna; el humano decidió el 2026-12-29 lo que precisan C2 y C3. Aceptó que pueda haber un 100 % con horas pendientes, si solo falta completar la propia tarea
+
+Depende de HU-11.
+
+### HU-18 — Ver el árbol
+
+Bloque 4, sprint 4 (propuesta 4.2).
+
+Como usuario, quiero ver una tarea con todas sus subtareas anidadas para entender cómo se divide el trabajo.
+
+**Criterios**
+- **HU-18-C1:** si la 2 es subtarea de la 1 y la 4 de la 2, el árbol de la 1 (`GET /tasks/{id}/tree`) muestra la 1, dentro la 2 y dentro de esta la 4, cada una con todos sus datos.
+- **HU-18-C2:** las subtareas de una misma tarea salen en orden creciente de identificador.
+- **HU-18-C3:** el árbol de una tarea sin subtareas muestra solo esa tarea, sin ninguna anidada.
+- **HU-18-C4:** el árbol empieza en la tarea pedida: no incluye a su padre ni a las otras subtareas de este.
+- **HU-18-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
+
+**Choca con:** nada
+**Datos ya guardados:** no afecta; solo se leen
+**Dudas:** ninguna
+
+Depende de HU-11.
+
+### HU-19 — Ver el resumen de carga de trabajo
+
+Bloque 4, sprint 4 (propuesta 4.4).
+
+Como usuario, quiero ver un resumen de tareas y horas para saber cómo está repartido el trabajo.
+
+**Criterios**
+- **HU-19-C1:** el resumen (`GET /tasks/summary`) muestra el número de tareas y las horas en dos desgloses separados: uno por estado y otro por persona. Cuenta todas las tareas, principales y subtareas.
+- **HU-19-C2:** en el desglose por persona, las tareas sin asignar aparecen en un grupo propio.
+- **HU-19-C3:** sin tareas, todo sale a 0 y no hay ningún error.
+
+No tiene caso de rechazo: el usuario no envía ningún dato.
+
+Aviso de la propuesta para el arquitecto: esta ruta debe registrarse antes que `/tasks/{id}`; si no, `summary` se interpreta como un identificador y se responde 422.
+
+**Choca con:** nada
+**Datos ya guardados:** no afecta; solo se leen
+**Dudas:** ninguna; el humano decidió el 2026-12-29 que los desgloses van separados
+
+### HU-20 — Controlar el estado completado
+
+Bloque 5, sprint 5 (propuesta 5.1).
+
+Como usuario, quiero que una tarea solo pueda estar completada si lo están todas sus descendientes para poder fiarme de ese estado.
+
+**Criterios**
+- **HU-20-C1:** si todas las descendientes de una tarea están completadas, o no tiene ninguna, puedo completarla.
+- **HU-20-C2:** si alguna descendiente, de cualquier nivel, no está completada, completar la tarea se rechaza (409) y nada cambia.
+- **HU-20-C3:** crear una subtarea sin completar dentro de una tarea completada se rechaza (409), y no se guarda nada ni se gasta ningún identificador.
+- **HU-20-C4:** mover una tarea sin completar dentro de una tarea completada se rechaza (409) y nada cambia.
+- **HU-20-C5:** reabrir una subtarea, es decir, pasarla de `completada` a otro estado, se rechaza (409) si su padre está completado, y nada cambia.
+- **HU-20-C6:** completar la última subtarea no completa a su padre.
+- **HU-20-C7:** un fichero con tareas completadas que tienen descendientes sin completar, guardado antes de esta historia, se sigue cargando.
+- **HU-20-C8:** la regla solo se comprueba al crear, mover, completar o reabrir. Si en esos datos anteriores la tarea 1 está completada y su subtarea 2 está pendiente, puedo cambiar el título de cualquiera de las dos sin tocar su estado ni su padre.
+- **HU-20-C9:** al crear, mover o reabrir se mira solo el padre directo: en el caso de C8, puedo crear una subtarea pendiente dentro de la 2, aunque la 1 esté completada.
+
+**Choca con:** nada; añade rechazos a crear y modificar solo cuando hay subtareas. Rúbrica, criterio 3: las tareas sin padre ni subtareas funcionan igual
+**Datos ya guardados:** se cargan sin cambios aunque no cumplan la regla, que se aplica solo a los cambios nuevos
+**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29
+
+Depende de HU-11 y HU-12.
+
+### HU-21 — Completar todo de una vez
+
+Bloque 5, sprint 5 (propuesta 5.2).
+
+Como usuario, quiero completar una tarea y todas sus descendientes de una vez para no tener que hacerlo una a una.
+
+**Criterios**
+- **HU-21-C1:** al completar todo (`POST /tasks/{id}/complete`), la tarea y todas sus descendientes, de cualquier nivel, quedan en estado `completada`.
+- **HU-21-C2:** sus demás datos no cambian, y tampoco las otras tareas, incluido el padre.
+- **HU-21-C3:** si no se puede guardar, no se completa ninguna.
+- **HU-21-C4:** si la tarea no existe, se avisa de que no se ha encontrado (404).
+- **HU-21-C5:** *retirado por el humano el 2026-12-29; el número no se reutiliza.* Rechazaba (409) completar la tarea si su padre estaba completado y ella no.
+- **HU-21-C6:** si su padre está completado y ella no, algo que solo ocurre con datos anteriores a HU-20, se completa igual, con todas sus descendientes.
+
+**Diferencia con la propuesta:** la historia 5.2 de `docs/propuesta-subtareas.md` incluye el rechazo de C5. Quitarlo es una decisión posterior del humano (2026-12-29), no un olvido: completar la tarea corrige esos datos, y HU-20 ya permite hacerlo con una modificación normal.
+
+**Choca con:** "Fuera de alcance" (sección 2 de la spec): "Modificar solo algunos datos de una tarea: la modificación sustituye la tarea entera (RN-09)". Esta operación cambia solo el estado. El humano la aprobó como excepción el 2026-12-29; RN-09 sigue igual para `PUT`
+**Datos ya guardados:** no cambia el formato
+**Dudas:** ninguna
+
+Depende de HU-20.
+
+### HU-22 — Crear varias subtareas a la vez
+
+Bloque 5, sprint 5 (propuesta 5.3).
+
+Como usuario, quiero crear varias subtareas de una vez para dividir un trabajo sin repetir la operación.
+
+**Criterios**
+- **HU-22-C1:** si envío una lista de tres tareas para la tarea 1 (`POST /tasks/{id}/subtasks`), se crean las tres como subtareas de la 1 (201), con identificadores consecutivos en el orden de la lista.
+- **HU-22-C2:** a cada una se le aplican los mismos valores por defecto y las mismas reglas que al crear una tarea (HU-01 y HU-04).
+- **HU-22-C3:** si alguna no es válida, por ejemplo la segunda sin título, se rechaza toda la lista (422), no se crea ninguna y no se gasta ningún identificador.
+- **HU-22-C4:** si el padre no existe, se avisa de que no se ha encontrado (404) y no se crea ninguna.
+- **HU-22-C5:** si las subtareas quedan por debajo del nivel 10, se rechaza (409) y no se crea ninguna.
+- **HU-22-C6:** si el padre está completado y alguna subtarea de la lista está sin completar, se rechaza (409) y no se crea ninguna. Si todas están completadas, se crean.
+- **HU-22-C7:** si no se puede guardar, no se crea ninguna.
+- **HU-22-C8:** si la lista está vacía, se rechaza por no ser válida (422).
+- **HU-22-C9:** si una tarea de la lista lleva su propio `parent_id`, se ignora, como el `id` (HU-04-C7): el padre es siempre el de la ruta.
+
+**Choca con:** nada
+**Datos ya guardados:** no cambia el formato
+**Dudas:** ninguna; el humano decidió C6, C8 y C9 el 2026-12-29. C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3
+
+Depende de HU-11 y HU-20.
+
+### HU-23 — Duplicar una tarea
+
+Bloque 5, sprint 5 (propuesta 5.4).
+
+Como usuario, quiero duplicar una tarea con todas sus descendientes para repetir un trabajo parecido sin escribirlo de nuevo.
+
+**Criterios**
+- **HU-23-C1:** al duplicar una tarea (`POST /tasks/{id}/duplicate`), se crea una copia de ella y de todas sus descendientes (201), con identificadores nuevos y la misma estructura.
+- **HU-23-C2:** todas las copias quedan en estado `pendiente`, sea cual sea el de las originales. Los demás datos se copian igual.
+- **HU-23-C3:** la copia cuelga del mismo padre que la original; si la original es principal, la copia también (confirmado por el humano el 2026-12-29).
+- **HU-23-C4:** las tareas originales no cambian.
+- **HU-23-C5:** si no se puede guardar, no se crea ninguna copia.
+- **HU-23-C6:** si la tarea no existe, se avisa de que no se ha encontrado (404) y no se crea nada.
+- **HU-23-C7:** si el padre de la tarea está completado, se rechaza (409) y no se crea nada.
+
+**Choca con:** nada
+**Datos ya guardados:** no cambia el formato
+**Dudas:** ninguna
+
+Depende de HU-11 y HU-20.
