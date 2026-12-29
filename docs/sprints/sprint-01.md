@@ -1,6 +1,6 @@
 # Sprint 01
 
-**Estado:** Propuesto
+**Estado:** Aprobado
 **Inicio:** 2026-12-29
 **Cierre:** —
 

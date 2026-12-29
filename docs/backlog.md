@@ -8,9 +8,9 @@ El orden de la tabla es el orden recomendado de trabajo.
 
 | ID | Historia | Prioridad | Tamaño | Estado |
 |----|----------|-----------|--------|--------|
-| HU-01 | Crear una tarea | Alta | M | Pendiente |
-| HU-02 | Consultar una tarea | Alta | S | Pendiente |
-| HU-03 | Listar todas las tareas | Alta | S | Pendiente |
+| HU-01 | Crear una tarea | Alta | M | En sprint 01 |
+| HU-02 | Consultar una tarea | Alta | S | En sprint 01 |
+| HU-03 | Listar todas las tareas | Alta | S | En sprint 01 |
 | HU-04 | Rechazar datos no válidos al crear | Alta | S | Pendiente |
 | HU-05 | Conservar las tareas al reiniciar | Alta | M | Pendiente |
 | HU-06 | Modificar una tarea | Alta | M | Pendiente |
