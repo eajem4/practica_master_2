@@ -11,13 +11,13 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-01 | Crear una tarea | Alta | M | Terminada (sprint 01) |
 | HU-02 | Consultar una tarea | Alta | S | Terminada (sprint 01) |
 | HU-03 | Listar todas las tareas | Alta | S | Terminada (sprint 01) |
-| HU-04 | Rechazar datos no válidos al crear | Alta | M | Pendiente |
-| HU-05 | Conservar las tareas al reiniciar | Alta | M | Pendiente |
-| HU-06 | Modificar una tarea | Alta | M | Pendiente |
-| HU-07 | Eliminar una tarea | Alta | M | Pendiente |
-| HU-08 | Instalar y arrancar siguiendo el README | Alta | S | Pendiente |
-| HU-09 | Documentar el uso de asistentes de IA | Media | S | Pendiente |
-| HU-10 | Preparar la entrega del proyecto | Media | S | Pendiente |
+| HU-04 | Rechazar datos no válidos al crear | Alta | M | En sprint 02 |
+| HU-05 | Conservar las tareas al reiniciar | Alta | M | En sprint 02 |
+| HU-06 | Modificar una tarea | Alta | M | En sprint 02 |
+| HU-07 | Eliminar una tarea | Alta | M | En sprint 02 |
+| HU-08 | Instalar y arrancar siguiendo el README | Alta | S | En sprint 02 |
+| HU-09 | Documentar el uso de asistentes de IA | Media | S | En sprint 02 |
+| HU-10 | Preparar la entrega del proyecto | Media | S | En sprint 02 |
 
 Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
 
