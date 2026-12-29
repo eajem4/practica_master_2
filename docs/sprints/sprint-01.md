@@ -62,6 +62,13 @@ El detalle y los criterios están en `docs/backlog.md`.
 - **Criterios:** CA-13, CA-14
 - **Hecho cuando:** pasan los tests de CA-13 y CA-14, y la suite completa está en verde.
 
+### S1-T06 — Fallo al guardar una tarea nueva
+
+- **Qué:** hacer que un guardado fallido, por cualquier causa y no solo por errores de disco, conserve el fichero de datos anterior y que `POST /tasks` responda con el error 500 de la sección 5.1 (RN-05).
+- **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-16, CA-17, CA-18, CA-19, CA-20
+- **Hecho cuando:** pasan los tests de CA-16 a CA-20 y la suite completa sigue en verde.
+
 ### Cobertura
 
 | CA | Cambio | Historia | Tarea |
@@ -81,6 +88,11 @@ El detalle y los criterios están en `docs/backlog.md`.
 | CA-13 | Nuevo | HU-03-C1 | S1-T05 |
 | CA-14 | Nuevo | HU-03-C2 | S1-T05 |
 | CA-15 | Nuevo | HU-01-C2 | S1-T03 |
+| CA-16 | Nuevo | HU-01-C6 | S1-T06 |
+| CA-17 | Nuevo | HU-01-C6 | S1-T06 |
+| CA-18 | Nuevo | HU-01-C6 | S1-T06 |
+| CA-19 | Nuevo | HU-01-C6 | S1-T06 |
+| CA-20 | Nuevo | HU-01-C6 | S1-T06 |
 
 ## Cierre
 
