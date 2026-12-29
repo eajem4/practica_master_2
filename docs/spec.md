@@ -1,6 +1,6 @@
 # SPEC — Gestor de tareas
 
-**Versión:** 2.2
+**Versión:** 2.3
 **Estado:** Aprobada (2026-12-29)
 **Última actualización:** 2026-12-29
 
@@ -231,6 +231,10 @@ progreso", "assigned_to": "Ana"}`.
 "Se reinicia la aplicación" y "arranco la aplicación" también se describen allí.
 "Error en `campo`" es un elemento de `detail` con `loc=["body", "campo"]`.
 Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
+"Errores con el formato de P-10" significa que cada elemento de `detail` tiene
+exactamente los campos `type`, `loc` y `msg`.
+"Mensaje de P-12" es el que empieza por `No se ha podido cargar <ruta>: `, con la
+ruta del fichero de datos.
 
 ### Alta
 
@@ -250,6 +254,7 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 | CA-18 | `POST /tasks` · RN-05 · HU-01-C6 | existen las tareas 1 y 2, y ha fallado el guardado al enviar `{"title": "C"}` | pido `GET /tasks` | recibo 200 y un array con exactamente las tareas 1 y 2, sin cambios |
 | CA-19 | `POST /tasks` · RN-05 · P-02 · HU-01-C6 | existen las tareas 1 y 2, y ha fallado el guardado al enviar `{"title": "C"}` | pido `GET /tasks/3` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
 | CA-20 | `POST /tasks` · RN-05 · HU-01-C6 | existen las tareas 1 y 2, ha fallado el guardado al enviar `{"title": "C"}` y el guardado ya no falla | envío `{"title": "D"}` | recibo 201 y la nueva tarea tiene `id=3` |
+| CA-104 | `POST /tasks` · RN-05 · HU-01-C6 | no hay tareas, no existe el fichero de datos y el guardado falla | envío `{"title": "A"}` | recibo 500 y el fichero de datos sigue sin existir |
 
 ### Validación
 
@@ -274,6 +279,16 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 | CA-85 | `POST /tasks` · P-11 · HU-04-C11 | — | envío `{"title": "A", "effort_hours": H}`, con H = `"2.5"`, `"8"` y `"0"` | en cada caso recibo 201 y `effort_hours` es un número JSON, no un texto: `2.5`, `8` y `0` |
 | CA-86 | `POST /tasks` · RN-07 · P-11 · HU-04-C11 | — | envío `{"title": "A", "effort_hours": H}`, con H = `""`, `"2,5"`, `"-1"`, `"NaN"`, `"1e999"`, `"1e3"`, `" 2.5 "`, `"1_000"` y un texto de 400 nueves, cuyo valor no es finito | en cada caso recibo 422 con un error en `effort_hours` |
 | CA-90 | `POST /tasks` · P-10 · HU-04-C10 | — | envío como cuerpo, con `Content-Type: application/json`, el texto `{"title": ` y el texto `[]`, uno cada vez | en cada caso recibo 422 en JSON y cada elemento de `detail` tiene exactamente los campos `type`, `loc` y `msg`, con un `loc` que empieza por `"body"` |
+| CA-94 | `POST /tasks` · HU-04-C10 | — | envío, con `Content-Type: application/json`, el cuerpo `{"title": "X"}` con el byte `0xFF` en lugar de la X | recibo 400 con `{"detail": "There was an error parsing the body"}` |
+| CA-95 | `POST /tasks` · P-10 · HU-04-C10 | — | envío, uno cada vez: una petición sin cuerpo y el cuerpo `{"title": "A"}` con `Content-Type: text/plain` | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y un `loc` que empieza por `"body"` |
+| CA-96 | `POST /tasks` · RN-06 · HU-04-C7 | no hay tareas | envío `{"title": "A", "color": "rojo"}` | recibo 201 y la tarea guardada en el fichero de datos tiene exactamente los siete campos de `Task` |
+| CA-97 | `POST /tasks` · HU-01-C2 | — | envío `{"title": " A ", "description": " B ", "assigned_to": " Ana "}` | recibo 201 y los tres campos tienen los valores enviados, con sus espacios |
+| CA-98 | `POST /tasks` · RN-07 · HU-04-C6 | — | envío `{"title": "\t\n"}` (tabulador y salto de línea) | recibo 422 con un error en `title` |
+| CA-99 | `POST /tasks` · RN-07 · HU-04-C4 | — | envío `{"title": "A"}` y además, uno cada vez: `"priority": null`, `"status": null`, `"effort_hours": null` y `"assigned_to": 123` | en cada caso recibo 422 con un error en ese campo |
+| CA-100 | `POST /tasks` · RN-07 · P-11 · HU-04-C11 | — | envío `{"title": "A", "effort_hours": H}`, con H = `"5."`, `".5"`, `"+1"`, `"2.5\n"` (con salto de línea final) y `"٢"` (cifra que no está entre 0 y 9) | en cada caso recibo 422 con un error en `effort_hours` |
+| CA-101 | `POST /tasks` · RN-06 · P-11 · HU-04-C11 | no hay tareas | envío `{"title": "A", "effort_hours": "2.5"}` | recibo 201 y en el fichero de datos `effort_hours` es el número JSON `2.5`, no un texto |
+| CA-102 | `POST /tasks` · P-10 · HU-04-C5 | — | envío `{"title": "A", "priority": "valor-recibido-123"}` | recibo 422 y el cuerpo de la respuesta no contiene el texto `valor-recibido-123` |
+| CA-103 | `GET /tasks/{id}` · P-10 · HU-02-C4 | — | pido `GET /tasks/abc` | recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
 
 ### Persistencia
 
@@ -294,6 +309,18 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 | CA-49 | Arranque · RN-08 · P-08 · HU-07-C5 | el fichero de datos tiene el formato del sprint 1, con las tareas 1 y 4; arranco la aplicación | envío `{"title": "C"}` a `POST /tasks` | recibo 201 con `id=5` |
 | CA-88 | Arranque · RN-08 · P-11 · HU-04-C11 · HU-05-C1 | el fichero de datos contiene la tarea 1, válida, con `effort_hours` igual al texto `"2.5"`; arranco la aplicación | pido `GET /tasks/1` | recibo 200 y `effort_hours` es el número JSON `2.5`, no un texto |
 | CA-89 | Arranque · RN-08 · P-08 · HU-07-C5 | el fichero de datos tiene `ultimo_id=1` y las tareas 1 y 4; arranco la aplicación | envío `{"title": "C"}` a `POST /tasks` | recibo 201 con `id=5` |
+| CA-105 | Arranque · RN-08 · P-03 · HU-03-C1 · HU-05-C1 | el array `tareas` del fichero de datos contiene las tareas 3, 1 y 2, en ese orden; arranco la aplicación | pido `GET /tasks` | recibo 200 y las tareas 1, 2 y 3, en ese orden |
+| CA-106 | Arranque · RN-08 · P-12 · HU-05-C4 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "X"}]}` con el byte `0xFF` en lugar de la X | arranco la aplicación | el arranque falla con el mensaje de P-12 |
+| CA-107 | Arranque · RN-08 · P-12 · HU-05-C4 | la ruta del fichero de datos es una carpeta, así que no se puede leer | arranco la aplicación | el arranque falla con el mensaje de P-12 |
+| CA-108 | Arranque · RN-08 · P-08 · P-12 · HU-05-C4 | el fichero de datos contiene `{"ultimo_id": U, "tareas": []}`, con U = `-1`, `1.5`, `true` y `null`, uno cada vez | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12 |
+| CA-109 | Arranque · RN-08 · P-12 · HU-05-C4 | el fichero de datos contiene, uno cada vez: `{"tareas": {}}`, `{"tareas": [1]}`, `{"tareas": [{"title": "A"}]}` y `{"tareas": [{"id": true, "title": "A"}]}` | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12 |
+| CA-110 | Arranque · RN-08 · P-12 · HU-05-C5 | el fichero de datos contiene una sola tarea, una cada vez: `{"id": 1}`, `{"id": 1, "title": "   "}`, `{"id": 1, "title": "A", "priority": "urgente"}`, `{"id": 1, "title": "A", "status": "cancelada"}`, `{"id": 1, "title": "A", "effort_hours": -1}` y `{"id": 1, "title": "A", "description": "\ud800"}` | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12, que nombra el campo incorrecto: `title`, `title`, `priority`, `status`, `effort_hours` y `description` |
+| CA-111 | Arranque · RN-08 · HU-05-C3 | no existe el fichero de datos | arranco la aplicación y pido `GET /tasks` | el fichero de datos sigue sin existir |
+| CA-112 | Arranque · RN-08 · HU-05-C1 | el fichero de datos tiene el formato del sprint 1, con la tarea 1, válida | arranco la aplicación y pido `GET /tasks` | recibo 200 y el contenido del fichero de datos es idéntico, byte a byte, al que tenía |
+| CA-113 | Arranque · RN-08 · RN-10 · P-08 · HU-07-C5 | el fichero de datos contiene `{"ultimo_id": 3, "tareas": []}`; arranco la aplicación | envío `{"title": "D"}` a `POST /tasks` | recibo 201 con `id=4` |
+| CA-114 | Arranque · RN-06 · RN-08 · HU-04-C7 · HU-05-C1 | el fichero de datos contiene la tarea 1, válida, con el campo desconocido `"color": "rojo"`; arranco la aplicación | envío `{"title": "B"}` a `POST /tasks` | recibo 201 y en el fichero de datos la tarea 1 tiene exactamente los siete campos de `Task` |
+| CA-115 | `storage.cargar()` · RN-08 · HU-05-C1 | con la aplicación arrancada existe la tarea 1, con `title="A"`; después sustituyo el fichero de datos por otro que solo contiene la tarea 7, con `title="G"`, y llamo a `storage.cargar()` | pido `GET /tasks` | recibo 200 y un array solo con la tarea 7 |
+| CA-116 | Importación · RN-08 · HU-05-C4 | una carpeta temporal con un `db/tareas.json` que contiene el texto `{"tareas": [` | importo `app.main` en un proceso nuevo, como describe la sección 8 | el proceso termina sin error y el contenido del fichero es idéntico, byte a byte, al que tenía |
 
 ### Modificación
 
@@ -316,6 +343,9 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 | CA-87 | `PUT /tasks/{id}` · RN-07 · P-11 · HU-04-C11 · HU-06-C5 | existe la tarea 1 | envío `{"title": "B", "effort_hours": "2.5"}` a `PUT /tasks/1` | recibo 200 y `effort_hours` es el número JSON `2.5`, no un texto |
 | CA-91 | `PUT /tasks/{id}` · HU-02-C4 | — | envío `{"title": "B"}` a `PUT /tasks/abc` | recibo 422 |
 | CA-92 | `PUT /tasks/{id}` · RN-07 · HU-06-C5 | existe solo la tarea 1 | envío `{"title": "B", "priority": "urgente"}` a `PUT /tasks/999` | recibo 422 con un error en `priority`, no 404 |
+| CA-117 | `PUT /tasks/{id}` · HU-04-C10 · HU-06-C5 | existe la tarea 1 | envío a `PUT /tasks/1`, con `Content-Type: application/json`, el cuerpo `{"title": "X"}` con el byte `0xFF` en lugar de la X | recibo 400 con `{"detail": "There was an error parsing the body"}` |
+| CA-118 | `PUT /tasks/{id}` · P-10 · HU-04-C10 · HU-06-C5 | existe la tarea 1 | envío a `PUT /tasks/1`, uno cada vez: el texto `{"title": ` y el texto `[]`, con `Content-Type: application/json`, una petición sin cuerpo y el cuerpo `{"title": "A"}` con `Content-Type: text/plain` | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y un `loc` que empieza por `"body"` |
+| CA-119 | `PUT /tasks/{id}` · RN-04 · HU-06-C4 · HU-06-C5 | existe solo la tarea 1 | envío, uno cada vez: `{"title": "B", "priority": "urgente"}` a `PUT /tasks/1` (422) y `{"title": "B"}` a `PUT /tasks/999` (404) | en cada caso el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
 
 ### Eliminación
 
@@ -335,6 +365,7 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 | CA-75 | `DELETE /tasks/{id}` · RN-11 · HU-07-C6 | existen las tareas 1 y 2 y ha fallado el guardado al pedir `DELETE /tasks/1` | pido `GET /tasks` | recibo 200 y un array con exactamente las tareas 1 y 2, sin cambios |
 | CA-76 | `DELETE /tasks/{id}` · RN-11 · HU-07-C6 | existen las tareas 1 y 2 y el guardado falla | pido `DELETE /tasks/1` | el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
 | CA-93 | `DELETE /tasks/{id}` · HU-02-C4 | — | pido `DELETE /tasks/abc` | recibo 422 |
+| CA-120 | `DELETE /tasks/{id}` · RN-04 · HU-07-C3 | existe solo la tarea 1 | pido `DELETE /tasks/999` | recibo 404 y el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
 
 ### Documentación y entrega (comprobación manual)
 
@@ -409,7 +440,13 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
     fallar, y lo restaura siempre. No depende de cómo guarde `storage`. En
     Windows no existe ese límite: allí estas pruebas se omiten.
   - Al modificar o eliminar, el fichero nuevo puede ocupar menos que el actual,
-    así que ese límite no bastaría: en esas pruebas se fija en 1 byte.
+    así que ese límite no bastaría: en esas pruebas se fija en 1 byte. También
+    al crear la primera tarea si el fichero de datos no existe, porque no hay un
+    tamaño actual.
+  - Importar la aplicación en un proceso nuevo es ejecutar `import app.main` con
+    el mismo intérprete, con la carpeta temporal como directorio de trabajo y la
+    raíz del proyecto en `PYTHONPATH`. Así, la ruta relativa `db/tareas.json`
+    apunta a la carpeta temporal.
 - Persistencia: provisional, en el fichero JSON de RN-06.
 - Arranque: la aplicación carga las tareas del fichero de datos (RN-08, P-07).
   También lo hace en las recargas automáticas de `fastapi dev`.
@@ -453,8 +490,8 @@ sesión principal, por delegación expresa del humano.
 - [x] **P-08:** ¿cómo se conserva el último `id` asignado, para no reutilizar el
   de una tarea eliminada? *Decisión:* con una clave nueva y opcional en el
   fichero de datos, `ultimo_id`. Si falta o es menor que el mayor `id`, se usa el
-  mayor `id`. Afecta a CA-02, CA-07, CA-15, CA-47, CA-48, CA-49, CA-71
-  y CA-89.
+  mayor `id`. Afecta a CA-02, CA-07, CA-15, CA-47, CA-48, CA-49, CA-71,
+  CA-89, CA-108 y CA-113.
 - [x] **P-09:** ¿con qué código y qué texto se avisa de que no se ha podido
   guardar una modificación o una eliminación? *Decisión:* 500, como al crear. Al
   modificar, el mismo texto que al crear; al eliminar,
@@ -462,16 +499,16 @@ sesión principal, por delegación expresa del humano.
 - [x] **P-10:** ¿qué contiene un error 422? *Decisión:* el formato estándar de
   FastAPI reducido a `type`, `loc` y `msg`, sin repetir el dato recibido, porque
   algunos datos no válidos no se pueden escribir en la respuesta. Afecta a
-  CA-34, CA-35, CA-36 y CA-90.
+  CA-34, CA-35, CA-36, CA-90, CA-95, CA-102, CA-103 y CA-118.
 - [x] **P-11:** ¿se aceptan como horas valores que se podrían convertir en un
   número, como `"2.5"` o `true`? *Decisión:* un texto que represente un número
   decimal, sí, con la regla de la sección 4 (HU-04-C11); `true` y `false`, no
   (HU-04-C4). Ningún otro campo se convierte. Difiere del supuesto inicial de la
   versión 2.0, que rechazaba también los textos. Afecta a CA-28, CA-85, CA-86,
-  CA-87 y CA-88.
+  CA-87, CA-88, CA-100 y CA-101.
 - [x] **P-12:** ¿con qué texto se explica que no se ha podido cargar el fichero?
   *Decisión:* `No se ha podido cargar <ruta>: <motivo>`, que se ve en la consola
-  al arrancar. Afecta a CA-41, CA-43, CA-44 y CA-46.
+  al arrancar. Afecta a CA-41, CA-43, CA-44, CA-46 y CA-106 a CA-110.
 
 ## 10. Historial de cambios
 
@@ -485,3 +522,4 @@ sesión principal, por delegación expresa del humano.
 | 2.0 | 2026-12-29 | Sprint 02 (`último sprint`): validación, carga al arrancar, modificar, eliminar, documentación y entrega (HU-04 a HU-10). RN-03 sustituida por RN-06 y P-05 por P-07. El fichero de datos añade `ultimo_id` | Nuevos: CA-21…CA-36 (HU-04), CA-37…CA-48 (HU-05), CA-49 (HU-07), CA-50…CA-63 (HU-06), CA-64…CA-76 (HU-07), CA-77…CA-79 (HU-08), CA-80 y CA-81 (HU-09), CA-82…CA-84 (HU-10). Modificados: CA-02, CA-07 y CA-15 (HU-07, por `ultimo_id`). Eliminados: ninguno |
 | 2.1 | 2026-12-29 | Sprint 02, cierre de las preguntas abiertas: P-08, P-09, P-10 y P-12 decididas con su supuesto, y P-11 cambiada: `effort_hours` acepta también un número decimal escrito como texto (HU-04-C11). CA-28 se limita a `true` y `false`; sigue siendo Nuevo en el sprint | Nuevos: CA-85 y CA-86 (HU-04), CA-87 (HU-06) y CA-88 (HU-05). Modificados: ninguno. Eliminados: ninguno |
 | 2.2 | 2026-12-29 | Sprint 02, correcciones tras el `criticator`: reparto de la comprobación manual y generación del .zip, cuerpos no válidos enteros (422) o que no están en UTF-8 (400), campos desconocidos, textos sin recortar, orden al cargar y redacción de RN-02. Se amplían CA-27, CA-33, CA-41, CA-44, CA-47 y CA-48, que siguen siendo Nuevos en el sprint | Nuevos: CA-89 (HU-07), CA-90 (HU-04), CA-91 y CA-92 (HU-06) y CA-93 (HU-07). Modificados: ninguno. Eliminados: ninguno |
+| 2.3 | 2026-12-29 | Sprint 02, cobertura de reglas que no tenían CA, a petición del `tester`. No cambia ninguna regla ni el contrato. La sección 8 precisa cómo provocar el fallo de guardado sin fichero y cómo probar la importación | Nuevos: CA-94…CA-102 (HU-04; CA-97, HU-01), CA-103 (HU-02), CA-104 (HU-01), CA-105…CA-112 (HU-05), CA-113 (HU-07), CA-114…CA-116 (HU-05), CA-117…CA-119 (HU-06) y CA-120 (HU-07). Modificados: ninguno. Eliminados: ninguno |

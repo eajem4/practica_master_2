@@ -49,36 +49,36 @@ Aprobadas expresamente el 2026-12-29. Valen solo para este sprint y el humano ha
 
 - **Qué:** rechazar los datos que no cumplen la sección 4 de la spec (RN-07) y responder a todos los errores 422 con el formato de la sección 5.6, sin repetir el dato recibido.
 - **Ficheros:** `app/models.py`, `app/main.py` (se modifican)
-- **Criterios:** CA-21, CA-22, CA-23, CA-24, CA-25, CA-26, CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CA-35, CA-36, CA-85, CA-86, CA-90
-- **Hecho cuando:** pasan los tests de CA-21 a CA-36, CA-85, CA-86 y CA-90, y los de CA-06 y CA-12 siguen en verde.
+- **Criterios:** CA-21, CA-22, CA-23, CA-24, CA-25, CA-26, CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CA-35, CA-36, CA-85, CA-86, CA-90, CA-94, CA-95, CA-96, CA-97, CA-98, CA-99, CA-100, CA-101, CA-102, CA-103
+- **Hecho cuando:** pasan los tests de CA-21 a CA-36, CA-85, CA-86, CA-90 y de CA-94 a CA-103, y los de CA-06 y CA-12 siguen en verde.
 
 ### S2-T02 — Guardar el último identificador
 
 - **Qué:** añadir `ultimo_id` al fichero de datos, con el formato de RN-06.
 - **Ficheros:** `app/storage.py` (se modifica)
-- **Criterios:** CA-02, CA-07, CA-15
-- **Hecho cuando:** pasan los tests de CA-02, CA-07 y CA-15, y los de CA-16 a CA-20 siguen en verde.
+- **Criterios:** CA-02, CA-07, CA-15, CA-104
+- **Hecho cuando:** pasan los tests de CA-02, CA-07, CA-15 y CA-104, y los de CA-16 a CA-20 siguen en verde.
 
 ### S2-T03 — Cargar las tareas al arrancar
 
 - **Qué:** dar contenido a `storage.cargar()` según RN-08 y llamarla al arrancar la aplicación, no al importarla.
 - **Ficheros:** `app/storage.py`, `app/main.py` (se modifican)
-- **Criterios:** CA-37, CA-38, CA-39, CA-40, CA-41, CA-42, CA-43, CA-44, CA-45, CA-46, CA-47, CA-48, CA-49, CA-88, CA-89
-- **Hecho cuando:** pasan los tests de CA-37 a CA-49, CA-88 y CA-89.
+- **Criterios:** CA-37, CA-38, CA-39, CA-40, CA-41, CA-42, CA-43, CA-44, CA-45, CA-46, CA-47, CA-48, CA-49, CA-88, CA-89, CA-105, CA-106, CA-107, CA-108, CA-109, CA-110, CA-111, CA-112, CA-113, CA-114, CA-115, CA-116
+- **Hecho cuando:** pasan los tests de CA-37 a CA-49, CA-88, CA-89 y de CA-105 a CA-116.
 
 ### S2-T04 — Modificar una tarea
 
 - **Qué:** añadir `PUT /tasks/{id}`, que sustituye todos los datos salvo el `id` (RN-09) y no cambia nada si falla el guardado (RN-11). La comprobación de que la tarea existe, el guardado y el cambio en memoria van dentro del mismo cerrojo.
 - **Ficheros:** `app/routers/tareas.py`, `app/storage.py` (se modifican)
-- **Criterios:** CA-50, CA-51, CA-52, CA-53, CA-54, CA-55, CA-56, CA-57, CA-58, CA-59, CA-60, CA-61, CA-62, CA-63, CA-87, CA-91, CA-92
-- **Hecho cuando:** pasan los tests de CA-50 a CA-63, CA-87, CA-91 y CA-92.
+- **Criterios:** CA-50, CA-51, CA-52, CA-53, CA-54, CA-55, CA-56, CA-57, CA-58, CA-59, CA-60, CA-61, CA-62, CA-63, CA-87, CA-91, CA-92, CA-117, CA-118, CA-119
+- **Hecho cuando:** pasan los tests de CA-50 a CA-63, CA-87, CA-91, CA-92 y de CA-117 a CA-119.
 
 ### S2-T05 — Eliminar una tarea
 
 - **Qué:** añadir `DELETE /tasks/{id}`, sin reutilizar nunca el `id` (RN-10) y sin cambiar nada si falla el guardado (RN-11). La comprobación de que la tarea existe, el guardado y el cambio en memoria van dentro del mismo cerrojo.
 - **Ficheros:** `app/routers/tareas.py`, `app/storage.py` (se modifican)
-- **Criterios:** CA-64, CA-65, CA-66, CA-67, CA-68, CA-69, CA-70, CA-71, CA-72, CA-73, CA-74, CA-75, CA-76, CA-93
-- **Hecho cuando:** pasan los tests de CA-64 a CA-76 y de CA-93, y la suite completa está en verde.
+- **Criterios:** CA-64, CA-65, CA-66, CA-67, CA-68, CA-69, CA-70, CA-71, CA-72, CA-73, CA-74, CA-75, CA-76, CA-93, CA-120
+- **Hecho cuando:** pasan los tests de CA-64 a CA-76, CA-93 y CA-120, y la suite completa está en verde.
 
 ### S2-T06 — Documentación y entrega (la hace el humano)
 
@@ -167,6 +167,33 @@ Aprobadas expresamente el 2026-12-29. Valen solo para este sprint y el humano ha
 | CA-91 | Nuevo | HU-02-C4 (aplicado a HU-06) | S2-T04 |
 | CA-92 | Nuevo | HU-06-C5 | S2-T04 |
 | CA-93 | Nuevo | HU-02-C4 (aplicado a HU-07) | S2-T05 |
+| CA-94 | Nuevo | HU-04-C10 | S2-T01 |
+| CA-95 | Nuevo | HU-04-C10 | S2-T01 |
+| CA-96 | Nuevo | HU-04-C7 | S2-T01 |
+| CA-97 | Nuevo | HU-01-C2 | S2-T01 |
+| CA-98 | Nuevo | HU-04-C6 | S2-T01 |
+| CA-99 | Nuevo | HU-04-C4 | S2-T01 |
+| CA-100 | Nuevo | HU-04-C11 | S2-T01 |
+| CA-101 | Nuevo | HU-04-C11 | S2-T01 |
+| CA-102 | Nuevo | HU-04-C5 | S2-T01 |
+| CA-103 | Nuevo | HU-02-C4 | S2-T01 |
+| CA-104 | Nuevo | HU-01-C6 | S2-T02 |
+| CA-105 | Nuevo | HU-05-C1, HU-03-C1 | S2-T03 |
+| CA-106 | Nuevo | HU-05-C4 | S2-T03 |
+| CA-107 | Nuevo | HU-05-C4 | S2-T03 |
+| CA-108 | Nuevo | HU-05-C4 | S2-T03 |
+| CA-109 | Nuevo | HU-05-C4 | S2-T03 |
+| CA-110 | Nuevo | HU-05-C5 | S2-T03 |
+| CA-111 | Nuevo | HU-05-C3 | S2-T03 |
+| CA-112 | Nuevo | HU-05-C1 | S2-T03 |
+| CA-113 | Nuevo | HU-07-C5 | S2-T03 |
+| CA-114 | Nuevo | HU-05-C1, HU-04-C7 | S2-T03 |
+| CA-115 | Nuevo | HU-05-C1 | S2-T03 |
+| CA-116 | Nuevo | HU-05-C4 | S2-T03 |
+| CA-117 | Nuevo | HU-06-C5, HU-04-C10 | S2-T04 |
+| CA-118 | Nuevo | HU-06-C5, HU-04-C10 | S2-T04 |
+| CA-119 | Nuevo | HU-06-C4, HU-06-C5 | S2-T04 |
+| CA-120 | Nuevo | HU-07-C3 | S2-T05 |
 
 ## Cierre
 
