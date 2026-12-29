@@ -17,6 +17,10 @@ siguiente_id: int = 1
 cerrojo: Lock = Lock()
 
 
+class ErrorGuardado(Exception):
+    """No se han podido guardar las tareas en el fichero de datos."""
+
+
 def reset() -> None:
     """Vacía las tareas en memoria y reinicia el siguiente id a 1.
 
@@ -34,15 +38,27 @@ def cargar() -> None:
 def guardar(lista: list[Task]) -> None:
     """Escribe las tareas en `RUTA_DB` y sustituye su contenido.
 
+    Escribe antes en un fichero auxiliar de la misma carpeta: si algo falla,
+    `RUTA_DB` queda como estaba y el auxiliar se borra.
+
     Args:
         lista: Todas las tareas que debe contener el fichero.
 
     Raises:
-        OSError: Si no se puede escribir el fichero.
+        ErrorGuardado: Si el guardado falla, sea cual sea la causa.
     """
-    contenido = {"tareas": [tarea.model_dump() for tarea in lista]}
-    texto = json.dumps(contenido, ensure_ascii=False, indent=2)
-    RUTA_DB.write_text(texto, encoding="utf-8")
+    auxiliar = RUTA_DB.with_name(f"{RUTA_DB.name}.tmp")
+    try:
+        contenido = {"tareas": [tarea.model_dump() for tarea in lista]}
+        texto = json.dumps(contenido, ensure_ascii=False, indent=2)
+        try:
+            auxiliar.write_text(texto, encoding="utf-8")
+            auxiliar.replace(RUTA_DB)
+        finally:
+            # Tras un guardado correcto ya no existe: se ha renombrado.
+            auxiliar.unlink(missing_ok=True)
+    except Exception as error:
+        raise ErrorGuardado from error
 
 
 def crear(datos: TaskCreate) -> Task:
@@ -55,12 +71,12 @@ def crear(datos: TaskCreate) -> Task:
         La tarea creada, con su id.
 
     Raises:
-        OSError: Si no se puede escribir el fichero de datos.
+        ErrorGuardado: Si no se puede guardar; la tarea no se crea.
     """
     global siguiente_id
     with cerrojo:
         tarea = Task(id=siguiente_id, **datos.model_dump())
-        # Primero el fichero: si falla la escritura, la memoria no cambia.
+        # Primero el fichero: si falla el guardado, la memoria no cambia.
         guardar([*tareas.values(), tarea])
         tareas[tarea.id] = tarea
         siguiente_id += 1

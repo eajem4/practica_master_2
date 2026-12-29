@@ -1,5 +1,6 @@
 """Endpoints de tareas (`/tasks`): crear, consultar y listar."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, status
@@ -8,6 +9,7 @@ from app import storage
 from app.models import Task, TaskCreate
 
 router: APIRouter = APIRouter(prefix="/tasks", tags=["tareas"])
+registro: logging.Logger = logging.getLogger(__name__)
 
 
 # En los docstrings, \f corta el texto que FastAPI muestra en /docs.
@@ -20,8 +22,18 @@ def crear_tarea(datos: TaskCreate) -> Task:
 
     Returns:
         La tarea creada.
+
+    Raises:
+        HTTPException: 500 si la tarea no se puede guardar.
     """
-    return storage.crear(datos)
+    try:
+        return storage.crear(datos)
+    except storage.ErrorGuardado as error:
+        registro.exception("No se ha podido guardar la tarea")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se ha podido guardar la tarea",
+        ) from error
 
 
 @router.get("/{id}", response_model=Task, status_code=status.HTTP_200_OK)
