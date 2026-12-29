@@ -1,7 +1,7 @@
 # SPEC — Gestor de tareas
 
-**Versión:** 2.3
-**Estado:** Aprobada (2026-12-29)
+**Versión:** 3.0
+**Estado:** Borrador (sprint 03)
 **Última actualización:** 2026-12-29
 
 ## 1. Objetivo
@@ -9,7 +9,7 @@
 API REST para gestionar tareas de trabajo, dirigida a quien necesita registrar
 el trabajo pendiente y saber en qué estado está. El usuario puede crear,
 consultar, listar, modificar y eliminar tareas, con datos validados que se
-conservan al reiniciar la aplicación. Es la base de un proyecto que crecerá en entregas posteriores.
+conservan al reiniciar la aplicación, y dividirlas en subtareas. Es la base de un proyecto que crecerá en entregas posteriores.
 
 ## 2. Alcance
 
@@ -24,16 +24,22 @@ conservan al reiniciar la aplicación. Es la base de un proyecto que crecerá en
 - Eliminar una tarea (HU-07).
 - Documentación de instalación, arranque y uso de IA, y entrega (HU-08, HU-09,
   HU-10).
+- Crear una subtarea (HU-11).
+- Mover una tarea a otro padre (HU-12).
+- Conservar la jerarquía al reiniciar la aplicación (HU-13).
+- Ver las subtareas de una tarea y su ruta (HU-14).
+- Eliminar una tarea con todas sus descendientes (HU-15).
 
 ### Fuera de alcance
 
-Todo el enunciado está ya incluido. No se hará:
+Todo el enunciado está ya incluido. El resto de la ampliación de subtareas está
+en `docs/backlog.md`. No se hará:
 
 - Modificar solo algunos datos de una tarea: la modificación sustituye la tarea
   entera (RN-09).
-- Recuperar tareas eliminadas: la eliminación es definitiva (RN-10).
-- Reparar un fichero de datos dañado o con tareas no válidas: hay que corregirlo
-  a mano (RN-08).
+- Recuperar tareas eliminadas: la eliminación es definitiva (RN-14).
+- Reparar un fichero de datos dañado o con tareas o relaciones no válidas: hay
+  que corregirlo a mano (RN-13).
 - Conservar los permisos puestos a mano en el fichero de datos.
 - Buscar o filtrar tareas, y gestionar usuarios o permisos.
 
@@ -49,6 +55,14 @@ Todo el enunciado está ya incluido. No se hará:
 | Tarea sin asignar | Tarea sin persona responsable: su `assigned_to` es `null` (P-01) |
 | Fichero de datos | Fichero JSON en el que se guardan las tareas: `db/tareas.json` |
 | Último identificador (`ultimo_id`) | El mayor `id` asignado hasta ahora, aunque su tarea se haya eliminado; 0 si no se ha asignado ninguno |
+| Subtarea | Tarea que cuelga de otra, su padre, indicada en `parent_id` |
+| Padre | Tarea de la que cuelga directamente una subtarea |
+| Tarea principal | Tarea sin padre: su `parent_id` es `null` |
+| Descendientes | Las subtareas de una tarea, las subtareas de estas y así sucesivamente |
+| Nivel | Posición en la jerarquía: una tarea principal está en el nivel 1 y una subtarea, en el siguiente al de su padre |
+| Ruta | Tareas de las que cuelga una tarea, desde la principal hasta su padre |
+| Ciclo | Relación no válida en la que una tarea cuelga de sí misma, directamente o a través de otras |
+| Mover | Modificar una tarea para cambiar su `parent_id` |
 
 ## 4. Modelo de datos
 
@@ -63,6 +77,7 @@ Todo el enunciado está ya incluido. No se hará:
 | effort_hours | float | No | `0` | Número finito ≥ 0, admite decimales; también como texto (P-11) | Horas estimadas |
 | status | str | No | `"pendiente"` | `pendiente`, `en progreso`, `en revisión` o `completada` | Estado |
 | assigned_to | str o `null` | No | `null` (P-01) | Unicode válido | Nombre de la persona asignada |
+| parent_id | int o `null` | No | `null` | Entero ≥ 1. RN-15, RN-16 y RN-17 fijan aparte qué padres se admiten y con qué error se rechazan los demás | Identificador del padre; `null` si la tarea es principal |
 
 Los valores de `priority` y `status` se escriben exactamente así, con el espacio
 y el acento. `effort_hours` se compara como número: `0` y `0.0` son iguales.
@@ -80,6 +95,10 @@ número: `"2.5"` pasa a ser `2.5`. No son válidos, por ejemplo, `"muchas"`, `""
 valores `true` y `false`. Vale igual al crear, al modificar y al cargar el
 fichero de datos.
 
+`parent_id` solo acepta un entero JSON o `null`. No son válidos, por ejemplo,
+`"1"`, `1.5`, `1.0`, `true`, `0` y `-1`. Vale igual al crear, al modificar y al
+cargar el fichero de datos.
+
 Los textos se guardan como se envían, sin recortar espacios. Los campos
 desconocidos se ignoran, también al cargar el fichero de datos, y no se
 conservan.
@@ -88,8 +107,8 @@ conservan.
 
 | Esquema | Uso | Campos |
 |---------|-----|--------|
-| `TaskCreate` | Entrada en `POST /tasks` y en `PUT /tasks/{id}` | title, description, priority, effort_hours, status, assigned_to |
-| `Task` | Salida de todos los endpoints, salvo `DELETE /tasks/{id}` | id, title, description, priority, effort_hours, status, assigned_to |
+| `TaskCreate` | Entrada en `POST /tasks` y en `PUT /tasks/{id}` | title, description, priority, effort_hours, status, assigned_to, parent_id |
+| `Task` | Salida de todos los endpoints, salvo `DELETE /tasks/{id}` | id, title, description, priority, effort_hours, status, assigned_to, parent_id |
 
 ## 5. Contrato de la API
 
@@ -97,12 +116,15 @@ conservan.
 
 - **Entrada:** `TaskCreate` en JSON. Si se envía un `id`, se ignora.
 - **Respuesta OK:** `201 Created` → `Task`, con todos sus campos.
-- **Errores:**
+- **Errores:** la existencia del padre se comprueba solo si los demás datos son
+  válidos (P-17).
 
   | Código | Cuándo | Cuerpo |
   |--------|--------|--------|
   | 400 | El cuerpo no está en UTF-8 | `{"detail": "There was an error parsing the body"}`, estándar de FastAPI |
+  | 409 | El padre está en el nivel 10 (RN-16) | `{"detail": "Se supera el máximo de 10 niveles"}` (P-15) |
   | 422 | Falta `title`, algún dato no es válido (RN-07) o el cuerpo entero no es válido | Formato de la sección 5.6 |
+  | 422 | Ninguna tarea tiene el `id` indicado en `parent_id` (RN-15) | Formato de la sección 5.6, con el error de padre inexistente (P-13) |
   | 500 | La tarea no se puede guardar (RN-05) | `{"detail": "No se ha podido guardar la tarea"}` (P-06) |
 
 ### 5.2 `GET /tasks/{id}` — Consultar una tarea
@@ -120,34 +142,44 @@ conservan.
 
 - **Entrada:** ninguna.
 - **Respuesta OK:** `200 OK` → array JSON de `Task`, en orden creciente de `id`
-  (P-03). Sin tareas, el array está vacío: `[]`.
+  (P-03). Es una lista plana, con las tareas principales y las subtareas. Sin
+  tareas, el array está vacío: `[]`.
 - **Errores:** ninguno definido; el usuario no envía datos.
 
 ### 5.4 `PUT /tasks/{id}` — Modificar una tarea
 
 - **Entrada:** `id` en la ruta, entero, y `TaskCreate` en JSON. Si el cuerpo
-  incluye un `id`, se ignora.
+  incluye un `id`, se ignora. Con otro `parent_id`, la tarea se mueve.
 - **Respuesta OK:** `200 OK` → `Task`, con los datos nuevos.
 - **Errores:** si el `id` no existe y además algún dato no es válido, se responde
-  422.
+  422. Las comprobaciones se hacen en este orden y se responde con la primera que
+  falla: datos no válidos (422), padre inexistente (422), tarea inexistente
+  (404), ciclo (409) y máximo de niveles (409).
 
   | Código | Cuándo | Cuerpo |
   |--------|--------|--------|
   | 400 | El cuerpo no está en UTF-8 | `{"detail": "There was an error parsing the body"}`, estándar de FastAPI |
   | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
+  | 409 | Se forma un ciclo (RN-17) | `{"detail": "Una tarea no puede colgar de sí misma ni de sus descendientes"}` (P-16) |
+  | 409 | La tarea o alguna de sus descendientes pasa del nivel 10 (RN-16) | `{"detail": "Se supera el máximo de 10 niveles"}` (P-15) |
   | 422 | `id` no es un número entero, falta `title`, algún dato no es válido (RN-07) o el cuerpo entero no es válido | Formato de la sección 5.6 |
+  | 422 | Ninguna tarea tiene el `id` indicado en `parent_id` (RN-15) | Formato de la sección 5.6, con el error de padre inexistente (P-13) |
   | 500 | La modificación no se puede guardar (RN-11) | `{"detail": "No se ha podido guardar la tarea"}` (P-09) |
 
 ### 5.5 `DELETE /tasks/{id}` — Eliminar una tarea
 
-- **Entrada:** `id` en la ruta, entero.
+- **Entrada:** `id` en la ruta, entero, y `cascade` en la consulta, booleano,
+  opcional y `false` por defecto (P-18). Con `cascade=true` se eliminan también
+  todas las descendientes.
 - **Respuesta OK:** `204 No Content`, sin cuerpo.
-- **Errores:**
+- **Errores:** las comprobaciones se hacen en este orden y se responde con la
+  primera que falla: 422, 404 y 409.
 
   | Código | Cuándo | Cuerpo |
   |--------|--------|--------|
   | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
-  | 422 | `id` no es un número entero | Formato de la sección 5.6 |
+  | 409 | La tarea tiene subtareas y `cascade` es `false` o no se envía (RN-14) | `{"detail": "La tarea tiene subtareas"}` (P-14) |
+  | 422 | `id` no es un número entero o `cascade` no es un valor válido | Formato de la sección 5.6 |
   | 500 | La eliminación no se puede guardar (RN-11) | `{"detail": "No se ha podido eliminar la tarea"}` (P-09) |
 
 ### 5.6 Formato de los errores 422
@@ -159,8 +191,8 @@ FastAPI (P-10):
 | Campo | Contenido |
 |-------|-----------|
 | `type` | Tipo de error |
-| `loc` | Dónde está el error: `["body", "<campo>"]` para un campo del cuerpo y `["path", "id"]` para el `id` de la ruta |
-| `msg` | Explicación legible. Su texto no forma parte del contrato |
+| `loc` | Dónde está el error: `["body", "<campo>"]` para un campo del cuerpo, `["path", "id"]` para el `id` de la ruta y `["query", "cascade"]` para `cascade` |
+| `msg` | Explicación legible. Su texto no forma parte del contrato, salvo en el error de padre inexistente |
 
 Si el cuerpo entero no es válido (JSON mal escrito, ausente, una lista o sin
 `Content-Type` de JSON), `loc` empieza por `"body"` y puede no llevar un campo:
@@ -168,13 +200,70 @@ Si el cuerpo entero no es válido (JSON mal escrito, ausente, una lista o sin
 
 El dato recibido no se repite en la respuesta.
 
+El error de padre inexistente (RN-15) es siempre este cuerpo, con un solo
+elemento (P-13): `{"detail": [{"type": "value_error", "loc": ["body",
+"parent_id"], "msg": "La tarea padre no existe"}]}`.
+
+### 5.7 `GET /tasks/{id}/subtasks` — Ver las subtareas de una tarea
+
+- **Entrada:** `id` en la ruta, entero.
+- **Respuesta OK:** `200 OK` → array JSON de `Task` con las subtareas directas,
+  sin las demás descendientes, en orden creciente de `id` (P-03). Sin subtareas,
+  `[]`.
+- **Errores:**
+
+  | Código | Cuándo | Cuerpo |
+  |--------|--------|--------|
+  | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
+  | 422 | `id` no es un número entero | Formato de la sección 5.6 |
+
+### 5.8 `GET /tasks/{id}/ancestors` — Ver la ruta de una tarea
+
+- **Entrada:** `id` en la ruta, entero.
+- **Respuesta OK:** `200 OK` → array JSON de `Task` con las tareas de las que
+  cuelga, desde la principal hasta su padre, sin incluir la propia tarea. El
+  orden es el de la jerarquía, no el de `id`. Si la tarea es principal, `[]`.
+- **Errores:**
+
+  | Código | Cuándo | Cuerpo |
+  |--------|--------|--------|
+  | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
+  | 422 | `id` no es un número entero | Formato de la sección 5.6 |
+
+### 5.9 `/docs` — Documentación interactiva
+
+`/docs` DEBE mostrar lo siguiente. Se comprueba en `GET /openapi.json`, el
+esquema del que sale esa página:
+
+- Las siete operaciones de las secciones 5.1 a 5.5, 5.7 y 5.8, cada una con
+  exactamente estos códigos de respuesta:
+
+  | Operación | Códigos |
+  |-----------|---------|
+  | `POST /tasks` | 201, 400, 409, 422, 500 |
+  | `GET /tasks` | 200 |
+  | `GET /tasks/{id}` | 200, 404, 422 |
+  | `PUT /tasks/{id}` | 200, 400, 404, 409, 422, 500 |
+  | `DELETE /tasks/{id}` | 204, 404, 409, 422, 500 |
+  | `GET /tasks/{id}/subtasks` | 200, 404, 422 |
+  | `GET /tasks/{id}/ancestors` | 200, 404, 422 |
+
+- En cada 409, todos los textos de `detail` que puede dar esa operación.
+- Los esquemas `TaskCreate` y `Task` con los campos de la sección 4, incluido
+  `parent_id`.
+- Un ejemplo de cada esquema con todos sus campos. El de `TaskCreate` lleva
+  `parent_id` igual a `null`, para que se pueda enviar tal cual aunque no haya
+  tareas.
+- El parámetro `cascade` de `DELETE /tasks/{id}`: en la consulta, booleano,
+  opcional y con `false` por defecto.
+
 ## 6. Reglas de negocio
 
 - **RN-01:** al crear una tarea, solo `title` es obligatorio. Los campos
   opcionales que no se envían DEBEN tomar el valor por defecto de la sección 4.
 - **RN-02:** el sistema asigna el `id`. Si no se ha asignado ningún `id`, la
   primera tarea recibe el 1 y cada tarea creada recibe el siguiente entero, como
-  precisa RN-10. Una petición rechazada NO consume ningún `id`.
+  precisa RN-14. Una petición rechazada NO consume ningún `id`.
 - **RN-03:** *Sustituida por RN-06 (sprint 2).* Una tarea creada DEBE quedar guardada en el fichero de datos antes
   de responder. El fichero es un objeto JSON en UTF-8 con la clave `tareas`,
   cuyo valor es el array de todas las tareas, cada una con los siete campos de
@@ -187,7 +276,7 @@ El dato recibido no se repite en la respuesta.
   el contenido que tenía antes de la petición, las tareas no cambian y no se
   consume ningún `id`. Si el fichero no existía antes de la petición, sigue sin
   existir.
-- **RN-06:** todo cambio (crear, modificar o eliminar) DEBE quedar guardado en el
+- **RN-06:** *Sustituida por RN-12 (sprint 3).* Todo cambio (crear, modificar o eliminar) DEBE quedar guardado en el
   fichero de datos antes de responder. El fichero es un objeto JSON en UTF-8 con
   dos claves (P-08): `ultimo_id`, el último identificador asignado, y `tareas`,
   el array de todas las tareas, cada una con los siete campos de `Task`:
@@ -196,7 +285,7 @@ El dato recibido no se repite en la respuesta.
 - **RN-07:** los datos de una tarea DEBEN cumplir la sección 4 al crear y al
   modificar. Si alguno no la cumple, la petición se rechaza con 422, nunca con un
   500, y la respuesta señala todos los datos incorrectos, aunque sean varios.
-- **RN-08:** al arrancar, antes de atender peticiones, la aplicación DEBE cargar
+- **RN-08:** *Sustituida por RN-13 (sprint 3).* Al arrancar, antes de atender peticiones, la aplicación DEBE cargar
   las tareas y `ultimo_id` del fichero de datos (P-07):
   - Si el fichero no existe, arranca sin tareas y no lo crea hasta que haya algo
     que guardar.
@@ -213,17 +302,65 @@ El dato recibido no se repite en la respuesta.
 - **RN-09:** modificar sustituye todos los datos de la tarea, salvo su `id`. Los
   campos opcionales que no se envían DEBEN volver al valor por defecto de la
   sección 4. Las demás tareas no cambian y no se crea ninguna.
-- **RN-10:** eliminar borra la tarea de forma definitiva. Las demás no cambian.
+- **RN-10:** *Sustituida por RN-14 (sprint 3).* Eliminar borra la tarea de forma definitiva. Las demás no cambian.
   Su `id` NO se reutiliza, tampoco después de reiniciar: la siguiente tarea
   recibe `ultimo_id` + 1.
 - **RN-11:** si al modificar o eliminar falla el guardado, sea cual sea la causa
   y aunque falle a mitad de la escritura, la API DEBE responder con el error 500
   de la sección 5.4 o 5.5 y el cambio NO se da por hecho: el fichero de datos
   conserva el contenido que tenía antes de la petición y las tareas no cambian.
+- **RN-12:** todo cambio (crear, modificar o eliminar) DEBE quedar guardado en el
+  fichero de datos antes de responder. El fichero es un objeto JSON en UTF-8 con
+  dos claves (P-08): `ultimo_id`, el último identificador asignado, y `tareas`,
+  el array de todas las tareas, principales y subtareas, cada una con los ocho
+  campos de `Task`: `{"ultimo_id": 1, "tareas": [{"id": 1, "title": "Preparar
+  informe", ..., "parent_id": null}]}`. Si el fichero no existe al guardar, se
+  crea. Sustituye a RN-06.
+- **RN-13:** al arrancar, antes de atender peticiones, la aplicación DEBE cargar
+  las tareas y `ultimo_id` del fichero de datos (P-07). Sustituye a RN-08:
+  - Si el fichero no existe, arranca sin tareas y no lo crea hasta que haya algo
+    que guardar.
+  - Si falta `ultimo_id`, como en los ficheros del sprint 1, o es menor que el
+    mayor `id` de las tareas, se usa el mayor `id`, o 0 si no hay tareas. Si a
+    una tarea le falta un campo opcional, toma su valor por defecto: en los
+    ficheros anteriores al sprint 3, sin `parent_id`, todas las tareas son
+    principales.
+  - Las tareas se listan en orden creciente de `id`, aunque en el fichero estén
+    desordenadas. Un padre PUEDE tener un `id` mayor que el de su subtarea y
+    aparecer después que ella en el fichero.
+  - La aplicación NO arranca si el fichero no se puede leer, no es JSON en
+    UTF-8, no es un objeto con el array `tareas`, tiene un `ultimo_id` que no es
+    un entero ≥ 0, repite algún `id` o contiene alguna tarea que no cumple la
+    sección 4. Tampoco si alguna tarea tiene un padre que no existe, si las
+    relaciones forman un ciclo o si alguna tarea está por debajo del nivel 10
+    (P-19). No se carga ninguna tarea, el error explica el motivo (P-12) y el
+    fichero queda como estaba.
+- **RN-14:** eliminar borra la tarea de forma definitiva, pero solo si no tiene
+  subtareas: si las tiene, la petición se rechaza con 409 y no se borra nada. Con
+  `cascade=true` se borran la tarea y todas sus descendientes, de cualquier
+  nivel, o ninguna. Las demás tareas no cambian, tampoco el padre de la
+  eliminada. El `id` de una tarea eliminada NO se reutiliza, tampoco después de
+  reiniciar: la siguiente tarea recibe `ultimo_id` + 1. Sustituye a RN-10.
+- **RN-15:** si se envía un `parent_id` distinto de `null`, al crear o al
+  modificar, DEBE ser el `id` de una tarea que existe; si no, la petición se
+  rechaza con 422. Se comprueba solo si todos los datos cumplen RN-07, así que
+  este error nunca aparece junto a otros (P-17). Crear una subtarea o mover una
+  tarea NO cambia los datos de ninguna otra: las descendientes de la tarea movida
+  siguen colgando de la misma tarea.
+- **RN-16:** la jerarquía tiene 10 niveles como máximo, y una tarea principal
+  ocupa el nivel 1. Crear una subtarea por debajo del nivel 10, o mover una tarea
+  de modo que ella o alguna de sus descendientes pase del nivel 10, se rechaza
+  con 409.
+- **RN-17:** mover una tarea NO puede formar un ciclo: si el nuevo padre es la
+  propia tarea o una de sus descendientes, la petición se rechaza con 409.
 
 ## 7. Criterios de aceptación
 
-Salvo que "Dado" diga otra cosa, se parte del estado vacío, sin tareas.
+En los CA que las citan, RN-06, RN-08 y RN-10 se leen como RN-12, RN-13 y RN-14,
+que las sustituyen.
+
+Salvo que "Dado" diga otra cosa, se parte del estado vacío, sin tareas, y las
+tareas que se mencionan son principales y no tienen subtareas.
 "Todos los datos" es este cuerpo: `{"title": "Revisar contrato", "description":
 "Leer las cláusulas", "priority": "alta", "effort_hours": 2.5, "status": "en
 progreso", "assigned_to": "Ana"}`.
@@ -235,26 +372,48 @@ Los cuerpos con `\ud800`, `1e999` o `NaN` se envían como texto JSON literal.
 exactamente los campos `type`, `loc` y `msg`.
 "Mensaje de P-12" es el que empieza por `No se ha podido cargar <ruta>: `, con la
 ruta del fichero de datos.
+"Creo una subtarea de P" es enviar `{"title": "S", "parent_id": P}` a
+`POST /tasks`. "Muevo la tarea N a P" es enviar `{"title": "T", "parent_id": P}`
+a `PUT /tasks/N`.
+"Cadena de N niveles" son las tareas 1 a N: la 1 es principal y cada una de las
+demás es subtarea de la anterior.
+"Árbol de ejemplo" son cinco tareas: la 1 y la 5, principales; la 2 y la 3,
+subtareas de la 1; y la 4, subtarea de la 2.
+"Error de padre inexistente" es un 422 con el cuerpo exacto de P-13.
+"El fichero no cambia" significa que el contenido del fichero de datos es
+idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 
 ### Alta
 
 | ID | Endpoint / Regla | Dado | Cuando | Entonces |
 |----|------------------|------|--------|----------|
-| CA-01 | `POST /tasks` · RN-01 · P-01 · HU-01-C1 | no hay tareas | envío `{"title": "Preparar informe"}` | el cuerpo de la respuesta tiene `title="Preparar informe"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"` y `assigned_to=null` |
-| CA-02 | `POST /tasks` · RN-06 · P-01 · P-08 · HU-01-C1 | no hay tareas | envío `{"title": "Preparar informe"}` | el fichero de datos tiene solo las claves `ultimo_id`, con valor 1, y `tareas`, cuyo array contiene una sola tarea: `id=1`, `title="Preparar informe"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"` y `assigned_to=null` |
-| CA-03 | `POST /tasks` · HU-01-C2 | no hay tareas | envío todos los datos | el cuerpo de la respuesta tiene esos mismos seis valores |
-| CA-04 | `POST /tasks` · HU-01-C3 | no hay tareas | envío `{"title": "Preparar informe"}` | recibo 201 y el cuerpo tiene exactamente los campos `id`, `title`, `description`, `priority`, `effort_hours`, `status` y `assigned_to`, con `id=1` |
+| CA-01 | `POST /tasks` · RN-01 · P-01 · HU-01-C1 · HU-11-C2 | no hay tareas | envío `{"title": "Preparar informe"}` | el cuerpo de la respuesta tiene `title="Preparar informe"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"`, `assigned_to=null` y `parent_id=null` |
+| CA-02 | `POST /tasks` · RN-12 · P-01 · P-08 · HU-01-C1 · HU-11-C2 | no hay tareas | envío `{"title": "Preparar informe"}` | el fichero de datos tiene solo las claves `ultimo_id`, con valor 1, y `tareas`, cuyo array contiene una sola tarea: `id=1`, `title="Preparar informe"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"`, `assigned_to=null` y `parent_id=null` |
+| CA-03 | `POST /tasks` · HU-01-C2 · HU-11-C2 | no hay tareas | envío todos los datos | el cuerpo de la respuesta tiene esos mismos seis valores y `parent_id=null` |
+| CA-04 | `POST /tasks` · HU-01-C3 · HU-11-C2 | no hay tareas | envío `{"title": "Preparar informe"}` | recibo 201 y el cuerpo tiene exactamente los campos `id`, `title`, `description`, `priority`, `effort_hours`, `status`, `assigned_to` y `parent_id`, con `id=1` |
 | CA-05 | `POST /tasks` · RN-02 · HU-01-C4 | no hay tareas | creo dos tareas seguidas | la primera recibe `id=1` y la segunda `id=2` |
 | CA-06 | `POST /tasks` · RN-01 · HU-01-C5 | no hay tareas | envío `{"description": "Sin título"}` | recibo 422 |
-| CA-07 | `POST /tasks` · RN-04 · RN-06 · P-08 · HU-01-C5 | existe la tarea 1, con `title="A"` | envío `{"description": "Sin título"}` | el fichero de datos sigue teniendo `ultimo_id=1` y su array `tareas` sigue conteniendo solo la tarea 1, sin cambios |
+| CA-07 | `POST /tasks` · RN-04 · RN-12 · P-08 · HU-01-C5 · HU-11-C2 | existe la tarea 1, con `title="A"` | envío `{"description": "Sin título"}` | el fichero de datos sigue teniendo `ultimo_id=1` y su array `tareas` sigue conteniendo solo la tarea 1, sin cambios, con sus ocho campos y `parent_id=null` |
 | CA-08 | `POST /tasks` · RN-02 · HU-01-C4 | existe la tarea 1 y después se ha rechazado una petición sin `title` | envío `{"title": "B"}` | la nueva tarea recibe `id=2` |
-| CA-15 | `POST /tasks` · RN-06 · P-08 · HU-01-C2 | existe la tarea 1, con `title="A"` | envío todos los datos | el fichero de datos tiene `ultimo_id=2` y su array `tareas` contiene exactamente las tareas 1 y 2, y la segunda tiene los seis valores enviados |
+| CA-15 | `POST /tasks` · RN-12 · P-08 · HU-01-C2 · HU-11-C2 | existe la tarea 1, con `title="A"` | envío todos los datos | el fichero de datos tiene `ultimo_id=2` y su array `tareas` contiene exactamente las tareas 1 y 2, las dos con `parent_id=null`, y la segunda tiene los seis valores enviados |
 | CA-16 | `POST /tasks` · RN-05 · P-06 · HU-01-C6 | existen las tareas 1 y 2 y el guardado falla | envío `{"title": "C"}` | recibo 500 con `{"detail": "No se ha podido guardar la tarea"}` |
 | CA-17 | `POST /tasks` · RN-05 · HU-01-C6 | existen las tareas 1 y 2 y el guardado falla | envío `{"title": "C"}` | el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
 | CA-18 | `POST /tasks` · RN-05 · HU-01-C6 | existen las tareas 1 y 2, y ha fallado el guardado al enviar `{"title": "C"}` | pido `GET /tasks` | recibo 200 y un array con exactamente las tareas 1 y 2, sin cambios |
 | CA-19 | `POST /tasks` · RN-05 · P-02 · HU-01-C6 | existen las tareas 1 y 2, y ha fallado el guardado al enviar `{"title": "C"}` | pido `GET /tasks/3` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
 | CA-20 | `POST /tasks` · RN-05 · HU-01-C6 | existen las tareas 1 y 2, ha fallado el guardado al enviar `{"title": "C"}` y el guardado ya no falla | envío `{"title": "D"}` | recibo 201 y la nueva tarea tiene `id=3` |
 | CA-104 | `POST /tasks` · RN-05 · HU-01-C6 | no hay tareas, no existe el fichero de datos y el guardado falla | envío `{"title": "A"}` | recibo 500 y el fichero de datos sigue sin existir |
+| CA-121 | `POST /tasks` · RN-15 · HU-11-C1 | existe la tarea 1 | envío `{"title": "B", "parent_id": 1}` | recibo 201 con `id=2`, `title="B"` y `parent_id=1` |
+| CA-122 | `POST /tasks` · RN-12 · HU-11-C1 | existe la tarea 1 | creo una subtarea de 1 | en el fichero de datos, la tarea 2 tiene `parent_id=1` y la 1, `parent_id=null` |
+| CA-123 | `POST /tasks` · RN-15 · HU-11-C1 | existe la tarea 1 y he creado una subtarea de 1, que ha recibido `parent_id=1` | pido `GET /tasks/1` | recibo 200 con la tarea 1, igual, campo a campo, a la respuesta que recibí al crearla |
+| CA-124 | `POST /tasks` · HU-11-C2 | no hay tareas | envío `{"title": "A", "parent_id": null}` | recibo 201 con `parent_id=null` |
+| CA-125 | `POST /tasks` · RN-15 · P-13 · HU-11-C3 | existe solo la tarea 1 | creo una subtarea de 999 | recibo el error de padre inexistente |
+| CA-126 | `POST /tasks` · RN-04 · RN-15 · HU-11-C3 | existe solo la tarea 1 | creo una subtarea de 999 | recibo 422 y el fichero no cambia |
+| CA-127 | `POST /tasks` · RN-02 · RN-15 · HU-11-C3 | existe solo la tarea 1 y se ha rechazado con 422 crear una subtarea de 999 | envío `{"title": "B"}` | recibo 201 con `id=2` |
+| CA-128 | `POST /tasks` · RN-15 · P-13 · HU-11-C3 | no hay tareas | creo una subtarea de 1, el `id` que recibiría la propia tarea | recibo el error de padre inexistente |
+| CA-129 | `POST /tasks` · RN-16 · HU-11-C4 | una cadena de 9 niveles | creo una subtarea de 9 | recibo 201 con `id=10` y `parent_id=9` |
+| CA-130 | `POST /tasks` · RN-16 · P-15 · HU-11-C4 | una cadena de 10 niveles | creo una subtarea de 10 | recibo 409 con `{"detail": "Se supera el máximo de 10 niveles"}` |
+| CA-131 | `POST /tasks` · RN-04 · RN-16 · HU-11-C4 | una cadena de 10 niveles | creo una subtarea de 10 | recibo 409 y el fichero no cambia |
+| CA-132 | `POST /tasks` · RN-02 · RN-16 · HU-11-C4 | una cadena de 10 niveles y se ha rechazado con 409 crear una subtarea de 10 | envío `{"title": "B"}` | recibo 201 con `id=11` |
 
 ### Validación
 
@@ -281,7 +440,7 @@ ruta del fichero de datos.
 | CA-90 | `POST /tasks` · P-10 · HU-04-C10 | — | envío como cuerpo, con `Content-Type: application/json`, el texto `{"title": ` y el texto `[]`, uno cada vez | en cada caso recibo 422 en JSON y cada elemento de `detail` tiene exactamente los campos `type`, `loc` y `msg`, con un `loc` que empieza por `"body"` |
 | CA-94 | `POST /tasks` · HU-04-C10 | — | envío, con `Content-Type: application/json`, el cuerpo `{"title": "X"}` con el byte `0xFF` en lugar de la X | recibo 400 con `{"detail": "There was an error parsing the body"}` |
 | CA-95 | `POST /tasks` · P-10 · HU-04-C10 | — | envío, uno cada vez: una petición sin cuerpo y el cuerpo `{"title": "A"}` con `Content-Type: text/plain` | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y un `loc` que empieza por `"body"` |
-| CA-96 | `POST /tasks` · RN-06 · HU-04-C7 | no hay tareas | envío `{"title": "A", "color": "rojo"}` | recibo 201 y la tarea guardada en el fichero de datos tiene exactamente los siete campos de `Task` |
+| CA-96 | `POST /tasks` · RN-12 · HU-04-C7 · HU-11-C2 | no hay tareas | envío `{"title": "A", "color": "rojo"}` | recibo 201 y la tarea guardada en el fichero de datos tiene exactamente los ocho campos de `Task` |
 | CA-97 | `POST /tasks` · HU-01-C2 | — | envío `{"title": " A ", "description": " B ", "assigned_to": " Ana "}` | recibo 201 y los tres campos tienen los valores enviados, con sus espacios |
 | CA-98 | `POST /tasks` · RN-07 · HU-04-C6 | — | envío `{"title": "\t\n"}` (tabulador y salto de línea) | recibo 422 con un error en `title` |
 | CA-99 | `POST /tasks` · RN-07 · HU-04-C4 | — | envío `{"title": "A"}` y además, uno cada vez: `"priority": null`, `"status": null`, `"effort_hours": null` y `"assigned_to": 123` | en cada caso recibo 422 con un error en ese campo |
@@ -289,6 +448,8 @@ ruta del fichero de datos.
 | CA-101 | `POST /tasks` · RN-06 · P-11 · HU-04-C11 | no hay tareas | envío `{"title": "A", "effort_hours": "2.5"}` | recibo 201 y en el fichero de datos `effort_hours` es el número JSON `2.5`, no un texto |
 | CA-102 | `POST /tasks` · P-10 · HU-04-C5 | — | envío `{"title": "A", "priority": "valor-recibido-123"}` | recibo 422 y el cuerpo de la respuesta no contiene el texto `valor-recibido-123` |
 | CA-103 | `GET /tasks/{id}` · P-10 · HU-02-C4 | — | pido `GET /tasks/abc` | recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
+| CA-133 | `POST /tasks` · RN-07 · HU-11-C3 | existe la tarea 1 | envío `{"title": "B", "parent_id": V}`, con V = `"1"`, `1.5`, `1.0`, `true`, `0` y `-1` | en cada caso recibo 422 con un error en `parent_id` |
+| CA-134 | `POST /tasks` · RN-07 · RN-15 · P-17 · HU-11-C3 | no hay tareas | envío `{"title": "A", "priority": "urgente", "parent_id": 999}` | recibo 422 con un error en `priority` y ninguno en `parent_id` |
 
 ### Persistencia
 
@@ -305,7 +466,7 @@ ruta del fichero de datos.
 | CA-45 | Arranque · RN-08 · HU-05-C5 | el fichero de CA-44 y el arranque ha fallado | leo el fichero de datos | su contenido es idéntico, byte a byte, al que tenía |
 | CA-46 | `storage.cargar()` · RN-08 · P-12 · HU-05-C5 | el fichero de CA-44 | llamo a `storage.cargar()` | lanza una excepción cuyo texto empieza por `No se ha podido cargar <ruta>: `, con la ruta del fichero, y contiene `effort_hours` |
 | CA-47 | Arranque · RN-08 · P-08 · HU-05-C4 | el fichero de datos contiene, uno cada vez: `[]`, `{}`, `{"ultimo_id": "x", "tareas": []}`, `{"tareas": [{"id": 1, "title": "A"}, {"id": 1, "title": "B"}]}`, `{"tareas": [{"id": "1", "title": "A"}]}` y `{"tareas": [{"id": 0, "title": "A"}]}` | arranco la aplicación | en cada caso el arranque falla |
-| CA-48 | Arranque · RN-08 · P-08 · HU-05-C1 | el fichero de datos tiene el formato del sprint 1: `tareas` como única clave, con la tarea 1, `title="A"` y valores por defecto, la 2, con todos los datos, y la 3, que solo tiene `id` y `title="C"`; arranco la aplicación | pido `GET /tasks` | recibo 200 y un array con las tres tareas: la 1 y la 2, con todos sus datos, y la 3, con `title="C"` y los valores por defecto |
+| CA-48 | Arranque · RN-13 · P-08 · HU-05-C1 · HU-13-C2 | el fichero de datos tiene el formato del sprint 1: `tareas` como única clave, con la tarea 1, `title="A"` y valores por defecto, la 2, con todos los datos, y la 3, que solo tiene `id` y `title="C"`; arranco la aplicación | pido `GET /tasks` | recibo 200 y un array con las tres tareas: la 1 y la 2, con todos sus datos, y la 3, con `title="C"` y los valores por defecto; las tres, con `parent_id=null` |
 | CA-49 | Arranque · RN-08 · P-08 · HU-07-C5 | el fichero de datos tiene el formato del sprint 1, con las tareas 1 y 4; arranco la aplicación | envío `{"title": "C"}` a `POST /tasks` | recibo 201 con `id=5` |
 | CA-88 | Arranque · RN-08 · P-11 · HU-04-C11 · HU-05-C1 | el fichero de datos contiene la tarea 1, válida, con `effort_hours` igual al texto `"2.5"`; arranco la aplicación | pido `GET /tasks/1` | recibo 200 y `effort_hours` es el número JSON `2.5`, no un texto |
 | CA-89 | Arranque · RN-08 · P-08 · HU-07-C5 | el fichero de datos tiene `ultimo_id=1` y las tareas 1 y 4; arranco la aplicación | envío `{"title": "C"}` a `POST /tasks` | recibo 201 con `id=5` |
@@ -316,27 +477,37 @@ ruta del fichero de datos.
 | CA-109 | Arranque · RN-08 · P-12 · HU-05-C4 | el fichero de datos contiene, uno cada vez: `{"tareas": {}}`, `{"tareas": [1]}`, `{"tareas": [{"title": "A"}]}` y `{"tareas": [{"id": true, "title": "A"}]}` | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12 |
 | CA-110 | Arranque · RN-08 · P-12 · HU-05-C5 | el fichero de datos contiene una sola tarea, una cada vez: `{"id": 1}`, `{"id": 1, "title": "   "}`, `{"id": 1, "title": "A", "priority": "urgente"}`, `{"id": 1, "title": "A", "status": "cancelada"}`, `{"id": 1, "title": "A", "effort_hours": -1}` y `{"id": 1, "title": "A", "description": "\ud800"}` | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12, que nombra el campo incorrecto: `title`, `title`, `priority`, `status`, `effort_hours` y `description` |
 | CA-111 | Arranque · RN-08 · HU-05-C3 | no existe el fichero de datos | arranco la aplicación y pido `GET /tasks` | el fichero de datos sigue sin existir |
-| CA-112 | Arranque · RN-08 · HU-05-C1 | el fichero de datos tiene el formato del sprint 1, con la tarea 1, válida | arranco la aplicación y pido `GET /tasks` | recibo 200 y el contenido del fichero de datos es idéntico, byte a byte, al que tenía |
+| CA-112 | Arranque · RN-13 · HU-05-C1 · HU-13-C2 | el fichero de datos tiene el formato del sprint 1, con la tarea 1, válida | arranco la aplicación y pido `GET /tasks` | recibo 200 con la tarea 1, con `parent_id=null`, y el contenido del fichero de datos es idéntico, byte a byte, al que tenía |
 | CA-113 | Arranque · RN-08 · RN-10 · P-08 · HU-07-C5 | el fichero de datos contiene `{"ultimo_id": 3, "tareas": []}`; arranco la aplicación | envío `{"title": "D"}` a `POST /tasks` | recibo 201 con `id=4` |
-| CA-114 | Arranque · RN-06 · RN-08 · HU-04-C7 · HU-05-C1 | el fichero de datos contiene la tarea 1, válida, con el campo desconocido `"color": "rojo"`; arranco la aplicación | envío `{"title": "B"}` a `POST /tasks` | recibo 201 y en el fichero de datos la tarea 1 tiene exactamente los siete campos de `Task` |
-| CA-115 | `storage.cargar()` · RN-08 · HU-05-C1 | con la aplicación arrancada existe la tarea 1, con `title="A"`; después sustituyo el fichero de datos por otro que solo contiene la tarea 7, con `title="G"`, y llamo a `storage.cargar()` | pido `GET /tasks` | recibo 200 y un array solo con la tarea 7 |
+| CA-114 | Arranque · RN-12 · RN-13 · HU-04-C7 · HU-05-C1 · HU-13-C2 | el fichero de datos contiene la tarea 1, válida, con el campo desconocido `"color": "rojo"`; arranco la aplicación | envío `{"title": "B"}` a `POST /tasks` | recibo 201 y en el fichero de datos la tarea 1 tiene exactamente los ocho campos de `Task`, con `parent_id=null` |
+| CA-115 | `storage.cargar()` · RN-13 · HU-05-C1 · HU-13-C2 | con la aplicación arrancada existe la tarea 1, con `title="A"`; después sustituyo el fichero de datos por otro que solo contiene la tarea 7, con `title="G"`, y llamo a `storage.cargar()` | pido `GET /tasks` | recibo 200 y un array solo con la tarea 7, con `parent_id=null` |
 | CA-116 | Importación · RN-08 · HU-05-C4 | una carpeta temporal con un `db/tareas.json` que contiene el texto `{"tareas": [` | importo `app.main` en un proceso nuevo, como describe la sección 8 | el proceso termina sin error y el contenido del fichero es idéntico, byte a byte, al que tenía |
+| CA-135 | Arranque · RN-12 · RN-13 · HU-13-C1 | una cadena de 3 niveles y se reinicia la aplicación | pido `GET /tasks` | recibo 200 y las tareas 1, 2 y 3, con `parent_id` igual a `null`, 1 y 2 |
+| CA-136 | Arranque · RN-13 · HU-13-C2 | el fichero de datos tiene el formato del sprint 2: `ultimo_id=2` y las tareas 1, con `title="A"` y valores por defecto, y 2, con todos los datos, las dos sin `parent_id`; arranco la aplicación | pido `GET /tasks` | recibo 200 y las tareas 1 y 2, con todos los datos del fichero y `parent_id=null` |
+| CA-137 | Arranque · RN-13 · P-12 · P-19 · HU-13-C3 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 999}]}` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea 1 tiene un padre que no existe` |
+| CA-138 | Arranque · RN-13 · P-12 · P-19 · HU-13-C4 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 2}, {"id": 2, "title": "B", "parent_id": 1}]}` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea <id> forma parte de un ciclo`, con `<id>` igual a 1 o a 2 |
+| CA-139 | Arranque · RN-13 · P-12 · P-19 · HU-13-C4 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 1}]}` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea 1 forma parte de un ciclo` |
+| CA-140 | Arranque · RN-13 · RN-16 · P-12 · P-19 · HU-13-C5 · HU-13-C6 | el fichero de datos contiene una cadena de 11 niveles | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea 11 supera el máximo de 10 niveles` |
+| CA-141 | Arranque · RN-13 · HU-13-C6 | los ficheros de CA-137, CA-138 y CA-140, uno cada vez, y el arranque ha fallado | leo el fichero de datos | en cada caso el fichero no cambia |
+| CA-142 | Arranque · RN-13 · RN-16 · HU-13-C5 | el fichero de datos contiene una cadena de 10 niveles; arranco la aplicación | pido `GET /tasks` | recibo 200 y las diez tareas, cada una con el `parent_id` del fichero |
+| CA-143 | Arranque · RN-13 · HU-13-C1 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 2}, {"id": 2, "title": "B"}]}`; arranco la aplicación | pido `GET /tasks` | recibo 200 y las tareas 1 y 2, en ese orden, con `parent_id` igual a 2 y a `null` |
+| CA-144 | Arranque · RN-13 · P-12 · HU-05-C5 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A"}, {"id": 2, "title": "B", "parent_id": V}]}`, con V = `"1"`, `0` y `true`, uno cada vez | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12, que nombra `parent_id` en el motivo |
 
 ### Modificación
 
 | ID | Endpoint / Regla | Dado | Cuando | Entonces |
 |----|------------------|------|--------|----------|
-| CA-50 | `PUT /tasks/{id}` · RN-09 · HU-06-C1 | existe la tarea 1, con todos los datos | envío a `PUT /tasks/1` todos los datos, con `status="completada"` | recibo 200 con `id=1` y los seis valores enviados |
-| CA-51 | `PUT /tasks/{id}` · RN-09 · HU-06-C1 | existe la tarea 1, con todos los datos, y la he modificado con `status="completada"` | pido `GET /tasks/1` | recibo 200 con `id=1` y los seis valores de la modificación |
-| CA-52 | `PUT /tasks/{id}` · RN-09 · HU-06-C2 | existe la tarea 1, creada con `{"title": "A"}` | envío todos los datos a `PUT /tasks/1` | recibo 200 con `id=1` y los seis valores enviados |
-| CA-53 | `PUT /tasks/{id}` · RN-09 · P-03 · HU-06-C3 | existen las tareas 1, 2 y 3 y he modificado la 2 con todos los datos | pido `GET /tasks` | recibo 200 y las tareas 1, 2 y 3 en ese orden; la 1 y la 3, sin cambios |
+| CA-50 | `PUT /tasks/{id}` · RN-09 · HU-06-C1 · HU-11-C2 | existe la tarea 1, con todos los datos | envío a `PUT /tasks/1` todos los datos, con `status="completada"` | recibo 200 con `id=1`, los seis valores enviados y `parent_id=null` |
+| CA-51 | `PUT /tasks/{id}` · RN-09 · HU-06-C1 · HU-11-C2 | existe la tarea 1, con todos los datos, y la he modificado con `status="completada"` | pido `GET /tasks/1` | recibo 200 con `id=1`, los seis valores de la modificación y `parent_id=null` |
+| CA-52 | `PUT /tasks/{id}` · RN-09 · HU-06-C2 · HU-11-C2 | existe la tarea 1, creada con `{"title": "A"}` | envío todos los datos a `PUT /tasks/1` | recibo 200 con `id=1`, los seis valores enviados y `parent_id=null` |
+| CA-53 | `PUT /tasks/{id}` · RN-09 · P-03 · HU-06-C3 · HU-11-C2 | existen las tareas 1, 2 y 3 y he modificado la 2 con todos los datos | pido `GET /tasks` | recibo 200 y las tareas 1, 2 y 3 en ese orden; la 1 y la 3, sin cambios, y la 2, con los seis valores enviados y `parent_id=null` |
 | CA-54 | `PUT /tasks/{id}` · P-02 · HU-06-C4 | existe solo la tarea 1 | envío `{"title": "B"}` a `PUT /tasks/999` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
 | CA-55 | `PUT /tasks/{id}` · RN-09 · HU-06-C4 | existe solo la tarea 1 y he enviado `{"title": "B"}` a `PUT /tasks/999` | pido `GET /tasks` | recibo 200 y un array solo con la tarea 1, sin cambios |
 | CA-56 | `PUT /tasks/{id}` · RN-07 · HU-06-C5 | existe la tarea 1 | envío a `PUT /tasks/1`, uno cada vez: `{"description": "Sin título"}`, `{"title": "   "}`, `{"title": "B", "priority": "urgente"}`, `{"title": "B", "status": "cancelada"}` y `{"title": "B", "effort_hours": -1}` | en cada caso recibo 422 con un error en el campo incorrecto: `title`, `title`, `priority`, `status` y `effort_hours` |
 | CA-57 | `PUT /tasks/{id}` · RN-04 · HU-06-C5 | existe la tarea 1 y se ha rechazado con 422 su modificación con `{"title": "B", "priority": "urgente"}` | pido `GET /tasks/1` | recibo 200 con los datos que tenía al crearla |
-| CA-58 | `PUT /tasks/{id}` · RN-06 · RN-08 · HU-06-C6 | existe la tarea 1, creada con `{"title": "A"}`; la he modificado con todos los datos y se reinicia la aplicación | pido `GET /tasks/1` | recibo 200 con `id=1` y los seis valores de la modificación |
-| CA-59 | `PUT /tasks/{id}` · RN-09 · HU-06-C7 | existe la tarea 1, con todos los datos | envío `{"title": "B"}` a `PUT /tasks/1` | recibo 200 con `title="B"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"` y `assigned_to=null` |
-| CA-60 | `PUT /tasks/{id}` · RN-09 · HU-06-C8 | existe solo la tarea 1 y he enviado `{"id": 50, "title": "B"}` a `PUT /tasks/1`, con respuesta 200 | pido `GET /tasks` | recibo 200 y un array con una sola tarea, con `id=1` y `title="B"` |
+| CA-58 | `PUT /tasks/{id}` · RN-12 · RN-13 · HU-06-C6 · HU-11-C2 | existe la tarea 1, creada con `{"title": "A"}`; la he modificado con todos los datos y se reinicia la aplicación | pido `GET /tasks/1` | recibo 200 con `id=1`, los seis valores de la modificación y `parent_id=null` |
+| CA-59 | `PUT /tasks/{id}` · RN-09 · HU-06-C7 · HU-11-C2 | existe la tarea 1, con todos los datos | envío `{"title": "B"}` a `PUT /tasks/1` | recibo 200 con `title="B"`, `description=""`, `priority="media"`, `effort_hours=0`, `status="pendiente"`, `assigned_to=null` y `parent_id=null` |
+| CA-60 | `PUT /tasks/{id}` · RN-09 · HU-06-C8 · HU-11-C2 | existe solo la tarea 1 y he enviado `{"id": 50, "title": "B"}` a `PUT /tasks/1`, con respuesta 200 | pido `GET /tasks` | recibo 200 y un array con una sola tarea, con `id=1`, `title="B"` y los valores por defecto, incluido `parent_id=null` |
 | CA-61 | `PUT /tasks/{id}` · RN-11 · P-09 · HU-06-C9 | existen las tareas 1 y 2 y el guardado falla | envío `{"title": "C"}` a `PUT /tasks/1` | recibo 500 con `{"detail": "No se ha podido guardar la tarea"}` |
 | CA-62 | `PUT /tasks/{id}` · RN-11 · HU-06-C9 | existen las tareas 1 y 2 y ha fallado el guardado al enviar `{"title": "C"}` a `PUT /tasks/1` | pido `GET /tasks/1` | recibo 200 con los datos que tenía antes de la modificación |
 | CA-63 | `PUT /tasks/{id}` · RN-11 · HU-06-C9 | existen las tareas 1 y 2 y el guardado falla | envío `{"title": "C"}` a `PUT /tasks/1` | el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
@@ -346,6 +517,25 @@ ruta del fichero de datos.
 | CA-117 | `PUT /tasks/{id}` · HU-04-C10 · HU-06-C5 | existe la tarea 1 | envío a `PUT /tasks/1`, con `Content-Type: application/json`, el cuerpo `{"title": "X"}` con el byte `0xFF` en lugar de la X | recibo 400 con `{"detail": "There was an error parsing the body"}` |
 | CA-118 | `PUT /tasks/{id}` · P-10 · HU-04-C10 · HU-06-C5 | existe la tarea 1 | envío a `PUT /tasks/1`, uno cada vez: el texto `{"title": ` y el texto `[]`, con `Content-Type: application/json`, una petición sin cuerpo y el cuerpo `{"title": "A"}` con `Content-Type: text/plain` | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y un `loc` que empieza por `"body"` |
 | CA-119 | `PUT /tasks/{id}` · RN-04 · HU-06-C4 · HU-06-C5 | existe solo la tarea 1 | envío, uno cada vez: `{"title": "B", "priority": "urgente"}` a `PUT /tasks/1` (422) y `{"title": "B"}` a `PUT /tasks/999` (404) | en cada caso el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
+| CA-145 | `PUT /tasks/{id}` · RN-15 · HU-12-C1 | existen las tareas 1 y 2, y la 3 es subtarea de la 1 | muevo la tarea 3 a 2 | recibo 200 con `id=3`, `title="T"` y `parent_id=2` |
+| CA-146 | `PUT /tasks/{id}` · RN-15 · HU-12-C1 · HU-12-C2 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y la 4, de la 3; he movido la 3 a 2 | pido `GET /tasks` | recibo 200 y las cuatro tareas: la 3, con `parent_id=2`, y la 1, la 2 y la 4, iguales, campo a campo, a las respuestas que recibí al crearlas |
+| CA-147 | `PUT /tasks/{id}` · RN-12 · RN-13 · HU-12-C1 · HU-13-C1 | existen las tareas 1 y 2, y la 3 es subtarea de la 1; he movido la 3 a 2 y se reinicia la aplicación | pido `GET /tasks/3` | recibo 200 con `parent_id=2` |
+| CA-148 | `PUT /tasks/{id}` · RN-09 · HU-12-C3 | la tarea 2 es subtarea de la 1 | envío `{"title": "B"}` a `PUT /tasks/2` | recibo 200 con `parent_id=null` |
+| CA-149 | `PUT /tasks/{id}` · RN-09 · RN-15 · HU-12-C1 | la tarea 2 es subtarea de la 1 | envío `{"title": "Nuevo", "parent_id": 1}` a `PUT /tasks/2` | recibo 200 con `title="Nuevo"` y `parent_id=1` |
+| CA-150 | `PUT /tasks/{id}` · RN-15 · P-13 · HU-12-C4 | existe solo la tarea 1 | muevo la tarea 1 a 999 | recibo el error de padre inexistente |
+| CA-151 | `PUT /tasks/{id}` · RN-17 · P-16 · HU-12-C5 | una cadena de 3 niveles | muevo la tarea 1, una vez cada uno, a 1, a 2 y a 3 | en cada caso recibo 409 con `{"detail": "Una tarea no puede colgar de sí misma ni de sus descendientes"}` |
+| CA-152 | `PUT /tasks/{id}` · RN-16 · P-15 · HU-12-C6 | una cadena de 10 niveles y la tarea 11, principal | muevo la tarea 11 a 10 | recibo 409 con `{"detail": "Se supera el máximo de 10 niveles"}` |
+| CA-153 | `PUT /tasks/{id}` · RN-16 · P-15 · HU-12-C6 | una cadena de 9 niveles, la tarea 10, principal, y la 11, subtarea de la 10 | muevo la tarea 10 a 9 | recibo 409 con `{"detail": "Se supera el máximo de 10 niveles"}` |
+| CA-154 | `PUT /tasks/{id}` · RN-16 · HU-12-C6 | una cadena de 8 niveles, la tarea 9, principal, y la 10, subtarea de la 9 | muevo la tarea 9 a 8 | recibo 200 con `parent_id=8` |
+| CA-155 | `PUT /tasks/{id}` · RN-16 · RN-17 · P-16 · HU-12-C5 | una cadena de 10 niveles | muevo la tarea 1 a 10 | recibo 409 con el texto del ciclo (P-16), no el del máximo de niveles |
+| CA-156 | `PUT /tasks/{id}` · RN-04 · HU-12-C4 · HU-12-C5 · HU-12-C6 | una cadena de 10 niveles y la tarea 11, principal | muevo, uno cada vez: la tarea 11 a 999 (422), la 1 a 2 (409) y la 11 a 10 (409) | en cada caso el fichero no cambia |
+| CA-157 | `PUT /tasks/{id}` · RN-04 · HU-12-C4 · HU-12-C5 · HU-12-C6 | una cadena de 10 niveles y la tarea 11, principal; se ha rechazado, uno cada vez, cada movimiento de CA-156 | pido `GET /tasks` | en cada caso recibo 200 y las once tareas, iguales, campo a campo, a las respuestas que recibí al crearlas |
+| CA-158 | `PUT /tasks/{id}` · RN-15 · P-13 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 998 y a 999, uno cada vez | en cada caso recibo el error de padre inexistente, no 404 |
+| CA-159 | `PUT /tasks/{id}` · RN-04 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 998 | recibo 422 y el fichero no cambia |
+| CA-160 | `PUT /tasks/{id}` · P-02 · HU-06-C4 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 1 | recibo 404 con `{"detail": "Tarea no encontrada"}` |
+| CA-161 | `PUT /tasks/{id}` · RN-07 · HU-06-C5 · HU-12-C4 | existen las tareas 1 y 2 | envío `{"title": "B", "parent_id": "1"}` a `PUT /tasks/2` | recibo 422 con un error en `parent_id` |
+| CA-162 | `PUT /tasks/{id}` · RN-07 · RN-15 · P-17 · HU-12-C4 | existe la tarea 1 | envío `{"title": "B", "priority": "urgente", "parent_id": 999}` a `PUT /tasks/1` | recibo 422 con un error en `priority` y ninguno en `parent_id` |
+| CA-163 | `PUT /tasks/{id}` · RN-11 · HU-06-C9 · HU-12-C1 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y ha fallado el guardado al mover la 3 a 2, con respuesta 500 | pido `GET /tasks/3` | recibo 200 con `parent_id=1` |
 
 ### Eliminación
 
@@ -366,6 +556,28 @@ ruta del fichero de datos.
 | CA-76 | `DELETE /tasks/{id}` · RN-11 · HU-07-C6 | existen las tareas 1 y 2 y el guardado falla | pido `DELETE /tasks/1` | el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
 | CA-93 | `DELETE /tasks/{id}` · HU-02-C4 | — | pido `DELETE /tasks/abc` | recibo 422 |
 | CA-120 | `DELETE /tasks/{id}` · RN-04 · HU-07-C3 | existe solo la tarea 1 | pido `DELETE /tasks/999` | recibo 404 y el contenido del fichero de datos es idéntico, byte a byte, al que tenía antes de la petición |
+| CA-164 | `DELETE /tasks/{id}` · RN-14 · P-14 · HU-11-C5 · HU-15-C3 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1` | recibo 409 con `{"detail": "La tarea tiene subtareas"}` |
+| CA-165 | `DELETE /tasks/{id}` · RN-04 · RN-14 · HU-11-C5 · HU-15-C3 | la tarea 2 es subtarea de la 1 y se ha rechazado con 409 `DELETE /tasks/1` | pido `GET /tasks` | recibo 200 y las tareas 1 y 2, sin cambios |
+| CA-166 | `DELETE /tasks/{id}` · RN-04 · RN-14 · HU-11-C5 · HU-15-C3 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1` | recibo 409 y el fichero no cambia |
+| CA-167 | `DELETE /tasks/{id}` · RN-14 · HU-11-C5 | la tarea 2 es subtarea de la 1 y he eliminado la 2 con respuesta 204 | pido `GET /tasks` | recibo 200 y un array solo con la tarea 1, sin cambios |
+| CA-168 | `DELETE /tasks/{id}` · RN-14 · HU-11-C5 | la tarea 2, única subtarea de la 1, se ha eliminado | pido `DELETE /tasks/1` | recibo 204, sin cuerpo |
+| CA-169 | `DELETE /tasks/{id}` · RN-14 · HU-15-C1 | el árbol de ejemplo | pido `DELETE /tasks/1?cascade=true` | recibo 204, sin cuerpo |
+| CA-170 | `DELETE /tasks/{id}` · RN-14 · HU-15-C1 · HU-15-C2 | el árbol de ejemplo y he pedido `DELETE /tasks/1?cascade=true` | pido `GET /tasks` | recibo 200 y un array solo con la tarea 5, sin cambios |
+| CA-171 | `DELETE /tasks/{id}` · RN-14 · HU-15-C2 | el árbol de ejemplo y he pedido `DELETE /tasks/2?cascade=true` | pido `GET /tasks` | recibo 200 y un array con exactamente las tareas 1, 3 y 5, sin cambios |
+| CA-172 | `DELETE /tasks/{id}` · RN-12 · RN-14 · HU-15-C1 | el árbol de ejemplo, he pedido `DELETE /tasks/1?cascade=true` y se reinicia la aplicación | pido `GET /tasks` | recibo 200 y un array solo con la tarea 5, sin cambios |
+| CA-173 | `DELETE /tasks/{id}` · RN-14 · HU-15-C1 | existe solo la tarea 1 | pido `DELETE /tasks/1?cascade=true` | recibo 204, sin cuerpo |
+| CA-174 | `DELETE /tasks/{id}` · RN-14 · P-14 · HU-15-C3 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=false` | recibo 409 con `{"detail": "La tarea tiene subtareas"}` |
+| CA-175 | `DELETE /tasks/{id}` · P-02 · HU-15-C4 | el árbol de ejemplo | pido `DELETE /tasks/999?cascade=true` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
+| CA-176 | `DELETE /tasks/{id}` · RN-04 · HU-15-C4 | el árbol de ejemplo | pido `DELETE /tasks/999?cascade=true` | recibo 404 y el fichero no cambia |
+| CA-177 | `DELETE /tasks/{id}` · RN-11 · P-09 · HU-15-C5 | el árbol de ejemplo y el guardado falla | pido `DELETE /tasks/1?cascade=true` | recibo 500 con `{"detail": "No se ha podido eliminar la tarea"}` |
+| CA-178 | `DELETE /tasks/{id}` · RN-11 · RN-14 · HU-15-C5 | el árbol de ejemplo y ha fallado el guardado al pedir `DELETE /tasks/1?cascade=true` | pido `GET /tasks` | recibo 200 y las cinco tareas, sin cambios |
+| CA-179 | `DELETE /tasks/{id}` · RN-11 · HU-15-C5 | el árbol de ejemplo y el guardado falla | pido `DELETE /tasks/1?cascade=true` | recibo 500 y el fichero no cambia |
+| CA-180 | `DELETE /tasks/{id}` · RN-14 · HU-15-C6 | una cadena de 3 niveles y he pedido `DELETE /tasks/1?cascade=true` | envío `{"title": "D"}` a `POST /tasks` | recibo 201 con `id=4` |
+| CA-181 | `DELETE /tasks/{id}` · RN-13 · RN-14 · P-08 · HU-15-C6 | una cadena de 3 niveles, he pedido `DELETE /tasks/1?cascade=true` y se reinicia la aplicación | envío `{"title": "D"}` a `POST /tasks` | recibo 201 con `id=4` |
+| CA-182 | `DELETE /tasks/{id}` · P-10 · P-18 · HU-15-C7 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=V`, con V = `abc` y vacío | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y `loc=["query", "cascade"]` |
+| CA-183 | `DELETE /tasks/{id}` · RN-04 · HU-15-C7 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=abc` | recibo 422 y el fichero no cambia |
+| CA-184 | `DELETE /tasks/{id}` · HU-15-C4 · HU-15-C7 | existe solo la tarea 1 | pido `DELETE /tasks/999?cascade=abc` | recibo 422, no 404 |
+| CA-185 | `DELETE /tasks/{id}` · RN-14 · P-18 · HU-15-C1 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=1` | recibo 204, sin cuerpo |
 
 ### Documentación y entrega (comprobación manual)
 
@@ -394,8 +606,8 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 
 | ID | Endpoint / Regla | Dado | Cuando | Entonces |
 |----|------------------|------|--------|----------|
-| CA-09 | `GET /tasks/{id}` · HU-02-C1 · HU-01-C2 | he creado una tarea con todos los datos y ha recibido `id=1` | pido `GET /tasks/1` | recibo 200 y el cuerpo tiene `id=1` y los seis valores enviados |
-| CA-10 | `GET /tasks/{id}` · HU-02-C2 | existen las tareas 1, 2 y 3, con `title` "A", "B" y "C" | pido `GET /tasks/2` | recibo 200 y un único objeto con `id=2` y `title="B"` |
+| CA-09 | `GET /tasks/{id}` · HU-02-C1 · HU-01-C2 · HU-11-C2 | he creado una tarea con todos los datos y ha recibido `id=1` | pido `GET /tasks/1` | recibo 200 y el cuerpo tiene `id=1`, los seis valores enviados y `parent_id=null` |
+| CA-10 | `GET /tasks/{id}` · HU-02-C2 · HU-11-C2 | existen las tareas 1, 2 y 3, con `title` "A", "B" y "C" | pido `GET /tasks/2` | recibo 200 y un único objeto con `id=2`, `title="B"` y los valores por defecto, incluido `parent_id=null` |
 | CA-11 | `GET /tasks/{id}` · P-02 · HU-02-C3 | existe solo la tarea 1 | pido `GET /tasks/999` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
 | CA-12 | `GET /tasks/{id}` · HU-02-C4 | — | pido `GET /tasks/abc` | recibo 422 |
 
@@ -405,6 +617,32 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 |----|------------------|------|--------|----------|
 | CA-13 | `GET /tasks` · P-03 · HU-03-C1 | he creado tres tareas: "A", "B" y una con todos los datos | pido `GET /tasks` | recibo 200 y un array con exactamente tres tareas, de `id` 1, 2 y 3 en ese orden, cada una igual, campo a campo, a la respuesta que recibí al crearla |
 | CA-14 | `GET /tasks` · HU-03-C2 | no hay tareas | pido `GET /tasks` | recibo 200 y `[]` |
+| CA-186 | `GET /tasks` · P-03 · HU-11-C6 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y la 4 es principal | pido `GET /tasks` | recibo 200 y un array plano con las tareas 1, 2, 3 y 4, en ese orden, con `parent_id` igual a `null`, `null`, 1 y `null` |
+
+### Subtareas y ruta
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-187 | `GET /tasks/{id}/subtasks` · P-03 · HU-14-C1 | el árbol de ejemplo | pido `GET /tasks/1/subtasks` | recibo 200 y un array con exactamente las tareas 2 y 3, en ese orden, iguales, campo a campo, a las respuestas que recibí al crearlas |
+| CA-188 | `GET /tasks/{id}/subtasks` · P-03 · HU-14-C1 | existen las tareas 1, 2 y 3; he movido la 3 a 1 y después la 2 a 1 | pido `GET /tasks/1/subtasks` | recibo 200 y las tareas 2 y 3, en ese orden |
+| CA-189 | `GET /tasks/{id}/subtasks` · HU-14-C2 | el árbol de ejemplo | pido `GET /tasks/4/subtasks` | recibo 200 y `[]` |
+| CA-190 | `GET /tasks/{id}/ancestors` · HU-14-C3 | el árbol de ejemplo | pido `GET /tasks/4/ancestors` | recibo 200 y un array con exactamente las tareas 1 y 2, en ese orden, iguales, campo a campo, a las respuestas que recibí al crearlas |
+| CA-191 | `GET /tasks/{id}/ancestors` · HU-14-C3 | existen las tareas 1, 2 y 3; he movido la 2 a 3 y después la 1 a 2 | pido `GET /tasks/1/ancestors` | recibo 200 y las tareas 3 y 2, en ese orden |
+| CA-192 | `GET /tasks/{id}/ancestors` · HU-14-C4 | el árbol de ejemplo | pido `GET /tasks/1/ancestors` | recibo 200 y `[]` |
+| CA-193 | `GET /tasks/{id}/subtasks` y `/ancestors` · P-02 · HU-14-C5 | existe solo la tarea 1 | pido `GET /tasks/999/subtasks` y `GET /tasks/999/ancestors`, uno cada vez | en cada caso recibo 404 con `{"detail": "Tarea no encontrada"}` |
+| CA-194 | `GET /tasks/{id}/subtasks` y `/ancestors` · P-10 · HU-04-C10 · HU-14-C5 | — | pido `GET /tasks/abc/subtasks` y `GET /tasks/abc/ancestors`, uno cada vez | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
+
+### Documentación interactiva
+
+Todos piden `GET /openapi.json`, como indica la sección 5.9.
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-195 | `/docs` · sección 5.9 · HU-11-C4 · HU-11-C5 · HU-12-C5 · HU-14-C5 | — | pido el esquema | `/tasks`, `/tasks/{id}`, `/tasks/{id}/subtasks` y `/tasks/{id}/ancestors` tienen las siete operaciones de la sección 5.9, cada una con exactamente los códigos de su tabla |
+| CA-196 | `/docs` · sección 5.9 · HU-11-C1 | — | pido el esquema | `TaskCreate` tiene exactamente los siete campos de entrada de la sección 4 y `Task`, los ocho de salida, los dos con `parent_id` |
+| CA-197 | `/docs` · sección 5.9 · P-14 · P-15 · P-16 · HU-11-C4 · HU-11-C5 · HU-12-C5 · HU-12-C6 | — | pido el esquema | la respuesta 409 contiene, en `POST /tasks`, el texto de P-15; en `PUT /tasks/{id}`, los de P-15 y P-16; y en `DELETE /tasks/{id}`, el de P-14 |
+| CA-198 | `/docs` · sección 5.9 · HU-11-C2 | — | pido el esquema | el ejemplo de `TaskCreate` tiene sus siete campos, con `parent_id=null`, y el de `Task`, sus ocho campos |
+| CA-199 | `/docs` · sección 5.9 · P-18 · HU-15-C1 | — | pido el esquema | `DELETE /tasks/{id}` tiene el parámetro `cascade`, en la consulta, no obligatorio, de tipo `boolean` y con `false` por defecto |
 
 ## 8. Requisitos no funcionales
 
@@ -419,7 +657,7 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
   - `storage.reset()` deja la lista vacía y hace que el siguiente `id` sea el 1.
     No lee ni modifica el fichero de datos (P-04).
   - `storage.cargar()` lee la ruta que tenga `storage.RUTA_DB` en ese momento y
-    sustituye el estado en memoria por el del fichero, según RN-08. Si no puede,
+    sustituye el estado en memoria por el del fichero, según RN-13. Si no puede,
     lanza una excepción con el texto
     `No se ha podido cargar <ruta>: <motivo>` (P-12). Si una tarea no es válida,
     el motivo nombra el campo incorrecto. Nunca escribe en el fichero.
@@ -447,8 +685,8 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
     el mismo intérprete, con la carpeta temporal como directorio de trabajo y la
     raíz del proyecto en `PYTHONPATH`. Así, la ruta relativa `db/tareas.json`
     apunta a la carpeta temporal.
-- Persistencia: provisional, en el fichero JSON de RN-06.
-- Arranque: la aplicación carga las tareas del fichero de datos (RN-08, P-07).
+- Persistencia: provisional, en el fichero JSON de RN-12.
+- Arranque: la aplicación carga las tareas del fichero de datos (RN-13, P-07).
   También lo hace en las recargas automáticas de `fastapi dev`.
 - Entrega: el humano escribe el `README.md` y prepara el .zip. El definitivo no
   lleva `.venv` ni `.git`, y su `db/tareas.json` no tiene tareas. El .zip se
@@ -462,7 +700,8 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 
 ## 9. Preguntas abiertas
 
-No queda ninguna abierta. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
+Están abiertas P-13 a P-19, del sprint 3, cada una con su supuesto; el humano las
+decide al revisar la spec. Las demás están decididas. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
 al aprobar HU-05 y el sprint 2. P-08 a P-12 se decidieron el 2026-12-29 en la
 sesión principal, por delegación expresa del humano.
 
@@ -509,6 +748,33 @@ sesión principal, por delegación expresa del humano.
 - [x] **P-12:** ¿con qué texto se explica que no se ha podido cargar el fichero?
   *Decisión:* `No se ha podido cargar <ruta>: <motivo>`, que se ve en la consola
   al arrancar. Afecta a CA-41, CA-43, CA-44, CA-46 y CA-106 a CA-110.
+- [ ] **P-13:** ¿con qué texto se avisa de que el padre no existe? *Supuesto:* 422
+  con el formato de la sección 5.6, `type` igual a `value_error`, `loc` igual a
+  `["body", "parent_id"]` y `msg` igual a `La tarea padre no existe`. Afecta a
+  CA-125, CA-128, CA-150 y CA-158.
+- [ ] **P-14:** ¿con qué texto se rechaza eliminar una tarea con subtareas?
+  *Supuesto:* 409 con `{"detail": "La tarea tiene subtareas"}`. Afecta a CA-164,
+  CA-174 y CA-197.
+- [ ] **P-15:** ¿con qué texto se avisa de que se pasa del nivel 10? *Supuesto:*
+  409 con `{"detail": "Se supera el máximo de 10 niveles"}`, igual al crear y al
+  mover. Afecta a CA-130, CA-152, CA-153 y CA-197.
+- [ ] **P-16:** ¿con qué texto se avisa de un ciclo? *Supuesto:* 409 con
+  `{"detail": "Una tarea no puede colgar de sí misma ni de sus descendientes"}`.
+  Afecta a CA-151, CA-155 y CA-197.
+- [ ] **P-17:** si el padre no existe y además hay otros datos no válidos, ¿se
+  avisa de todo a la vez? *Supuesto:* no; el 422 señala solo los otros datos, y
+  el padre se comprueba cuando estos son correctos. Afecta a CA-134 y CA-162.
+- [ ] **P-18:** ¿qué valores admite `cascade`, además de `true` y `false`?
+  *Supuesto:* los que FastAPI admite como booleano, sin distinguir mayúsculas:
+  `1`, `yes`, `y`, `on` y `t` equivalen a `true`, y `0`, `no`, `n`, `off` y `f`,
+  a `false`. Cualquier otro valor, también vacío, da 422. Afecta a CA-182, CA-185
+  y CA-199.
+- [ ] **P-19:** ¿con qué motivo se explica que las relaciones del fichero no son
+  válidas? *Supuesto:* uno de estos, detrás del texto de P-12:
+  `parent_id: la tarea <id> tiene un padre que no existe`,
+  `parent_id: la tarea <id> forma parte de un ciclo` o
+  `parent_id: la tarea <id> supera el máximo de 10 niveles`. Si hay varias tareas
+  afectadas, basta con señalar una. Afecta a CA-137 a CA-140.
 
 ## 10. Historial de cambios
 
@@ -523,3 +789,4 @@ sesión principal, por delegación expresa del humano.
 | 2.1 | 2026-12-29 | Sprint 02, cierre de las preguntas abiertas: P-08, P-09, P-10 y P-12 decididas con su supuesto, y P-11 cambiada: `effort_hours` acepta también un número decimal escrito como texto (HU-04-C11). CA-28 se limita a `true` y `false`; sigue siendo Nuevo en el sprint | Nuevos: CA-85 y CA-86 (HU-04), CA-87 (HU-06) y CA-88 (HU-05). Modificados: ninguno. Eliminados: ninguno |
 | 2.2 | 2026-12-29 | Sprint 02, correcciones tras el `criticator`: reparto de la comprobación manual y generación del .zip, cuerpos no válidos enteros (422) o que no están en UTF-8 (400), campos desconocidos, textos sin recortar, orden al cargar y redacción de RN-02. Se amplían CA-27, CA-33, CA-41, CA-44, CA-47 y CA-48, que siguen siendo Nuevos en el sprint | Nuevos: CA-89 (HU-07), CA-90 (HU-04), CA-91 y CA-92 (HU-06) y CA-93 (HU-07). Modificados: ninguno. Eliminados: ninguno |
 | 2.3 | 2026-12-29 | Sprint 02, cobertura de reglas que no tenían CA, a petición del `tester`. No cambia ninguna regla ni el contrato. La sección 8 precisa cómo provocar el fallo de guardado sin fichero y cómo probar la importación | Nuevos: CA-94…CA-102 (HU-04; CA-97, HU-01), CA-103 (HU-02), CA-104 (HU-01), CA-105…CA-112 (HU-05), CA-113 (HU-07), CA-114…CA-116 (HU-05), CA-117…CA-119 (HU-06) y CA-120 (HU-07). Modificados: ninguno. Eliminados: ninguno |
+| 3.0 | 2026-12-29 | Sprint 03: subtareas (HU-11 a HU-15). `Task` añade `parent_id`, también en el fichero de datos. RN-06 sustituida por RN-12, RN-08 por RN-13 y RN-10 por RN-14. RN-15 a RN-17 nuevas. Rutas nuevas `/tasks/{id}/subtasks` y `/tasks/{id}/ancestors`, `cascade` al eliminar y contenido de `/docs` (sección 5.9). P-13 a P-19 abiertas | Nuevos: CA-121…CA-134 y CA-186 (HU-11), CA-135…CA-144 (HU-13), CA-145…CA-163 (HU-12), CA-164…CA-168 (HU-11; CA-164…CA-166, también HU-15), CA-169…CA-185 (HU-15), CA-187…CA-194 (HU-14), CA-195 (HU-11, HU-12 y HU-14), CA-196 y CA-198 (HU-11), CA-197 (HU-11 y HU-12) y CA-199 (HU-15). Modificados: CA-01, CA-02, CA-03, CA-04, CA-07, CA-09, CA-10, CA-15, CA-50, CA-51, CA-52, CA-53, CA-58, CA-59, CA-60 y CA-96 (HU-11), CA-48, CA-112, CA-114 y CA-115 (HU-13), todos por `parent_id`. Eliminados: ninguno |

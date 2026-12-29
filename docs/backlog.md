@@ -243,9 +243,9 @@ Como usuario, quiero crear una tarea dentro de otra para dividir un trabajo gran
 **Criterios**
 - **HU-11-C1:** si existe la tarea 1 y creo otra con `parent_id` igual a 1, queda guardada como subtarea de la 1, y la respuesta muestra su `parent_id`. La tarea 1 no cambia.
 - **HU-11-C2:** si no indico padre, o envío `null`, la tarea se crea como principal y se muestra con `parent_id` igual a `null`.
-- **HU-11-C3:** si el padre no existe, por ejemplo el 999, la tarea se rechaza por no ser válida (422), no se guarda nada y no se gasta ningún identificador.
-- **HU-11-C4:** puedo crear una subtarea en el nivel 10. Si su padre ya está en el nivel 10, se rechaza (409) y no se guarda nada.
-- **HU-11-C5:** si intento eliminar una tarea que tiene subtareas, se rechaza (409) y no se borra nada. Una tarea sin subtareas se elimina como hasta ahora (204).
+- **HU-11-C3:** si el padre no existe, por ejemplo el 999, la tarea se rechaza por no ser válida (422) con el mensaje "La tarea padre no existe" (P-13), no se guarda nada y no se gasta ningún identificador. Si además hay otros datos no válidos, la respuesta señala solo esos otros datos (P-17). `parent_id` solo admite un número entero o `null`: con `"1"`, `1.0` o `true`, la tarea también se rechaza (422).
+- **HU-11-C4:** puedo crear una subtarea en el nivel 10. Si su padre ya está en el nivel 10, se rechaza (409) con el mensaje "Se supera el máximo de 10 niveles" (P-15) y no se guarda nada.
+- **HU-11-C5:** si intento eliminar una tarea que tiene subtareas, se rechaza (409) con el mensaje "La tarea tiene subtareas" (P-14) y no se borra nada. Una tarea sin subtareas se elimina como hasta ahora (204).
 - **HU-11-C6:** el listado sin parámetros muestra las tareas principales y las subtareas en una lista plana, en orden creciente de identificador.
 
 **Choca con:** el humano aprobó estos cambios el 2026-12-29:
@@ -254,7 +254,7 @@ Como usuario, quiero crear una tarea dentro de otra para dividir un trabajo gran
 - Rúbrica, criterio 3 ("204 al borrar"): se mantiene para las tareas sin subtareas; con subtareas se responde 409.
 
 **Datos ya guardados:** `parent_id` es un dato nuevo y opcional. Los ficheros actuales se siguen cargando, con `parent_id` igual a `null`
-**Dudas:** ninguna
+**Dudas:** ninguna; el humano decidió el 2026-12-29 los mensajes y lo que precisa C3
 
 ### HU-12 — Mover una tarea
 
@@ -266,14 +266,14 @@ Como usuario, quiero cambiar una tarea de padre para reorganizar el trabajo sin 
 - **HU-12-C1:** si la tarea 3 es subtarea de la 1 y la modifico con `parent_id` igual a 2, pasa a ser subtarea de la 2.
 - **HU-12-C2:** sus descendientes se mueven con ella: siguen colgando de la misma tarea y sus datos no cambian.
 - **HU-12-C3:** si modifico una subtarea sin enviar `parent_id`, pasa a ser principal, como cualquier dato opcional que no se envía (RN-09).
-- **HU-12-C4:** si el nuevo padre no existe, por ejemplo el 999, la modificación se rechaza por no ser válida (422) y nada cambia.
-- **HU-12-C5:** si se forma un ciclo, la modificación se rechaza (409) y nada cambia: por ejemplo, si el nuevo padre es la propia tarea o una de sus descendientes.
-- **HU-12-C6:** si la tarea movida o alguna de sus descendientes pasa del nivel 10, la modificación se rechaza (409) y nada cambia.
-- **HU-12-C7:** si la tarea que modifico no existe y el padre que indico tampoco, la modificación se rechaza por no ser válida (422), no se avisa de que la tarea no se ha encontrado (404), igual que en HU-06-C5. Nada cambia.
+- **HU-12-C4:** si el nuevo padre no existe, por ejemplo el 999, la modificación se rechaza por no ser válida (422) con el mensaje "La tarea padre no existe" (P-13) y nada cambia. Valen también las demás reglas de HU-11-C3: qué valores admite `parent_id` y qué se señala si hay otros datos no válidos (P-17).
+- **HU-12-C5:** si se forma un ciclo, la modificación se rechaza (409) con el mensaje "Una tarea no puede colgar de sí misma ni de sus descendientes" (P-16) y nada cambia: por ejemplo, si el nuevo padre es la propia tarea o una de sus descendientes.
+- **HU-12-C6:** si la tarea movida o alguna de sus descendientes pasa del nivel 10, la modificación se rechaza (409) con el mensaje "Se supera el máximo de 10 niveles" (P-15) y nada cambia.
+- **HU-12-C7:** si la tarea que modifico no existe y el padre que indico tampoco, la modificación se rechaza por no ser válida (422), no se avisa de que la tarea no se ha encontrado (404), igual que en HU-06-C5. Nada cambia. Si hay varios motivos de rechazo, se avisa del primero en este orden: datos no válidos (422), padre inexistente (422), tarea inexistente (404), ciclo (409) y máximo de niveles (409).
 
 **Choca con:** nada; C3 aplica RN-09
 **Datos ya guardados:** no cambia el formato, aparte del dato que añade HU-11
-**Dudas:** ninguna; el humano decidió C7 el 2026-12-29
+**Dudas:** ninguna; el humano decidió el 2026-12-29 los mensajes, C7 y el orden de los rechazos
 
 Depende de HU-11.
 
@@ -289,11 +289,11 @@ Como usuario, quiero que las relaciones entre mis tareas se conserven al reinici
 - **HU-13-C3:** si alguna tarea del fichero tiene un padre que no existe, la aplicación no arranca.
 - **HU-13-C4:** si las relaciones del fichero forman un ciclo, por ejemplo la 1 dentro de la 2 y la 2 dentro de la 1, la aplicación no arranca.
 - **HU-13-C5:** si alguna tarea del fichero está por debajo del nivel 10, la aplicación no arranca.
-- **HU-13-C6:** en los casos C3 a C5 se muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y el fichero queda como estaba.
+- **HU-13-C6:** en los casos C3 a C5 se muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y el fichero queda como estaba. El motivo es, en cada caso (P-19): `parent_id: la tarea <id> tiene un padre que no existe`, `parent_id: la tarea <id> forma parte de un ciclo` o `parent_id: la tarea <id> supera el máximo de 10 niveles`. Si hay varias tareas afectadas, basta con señalar una. Si `parent_id` tiene un valor que no se admite (HU-11-C3), se aplica HU-05-C5 y el motivo nombra `parent_id`.
 
 **Choca con:** RN-08, que enumera los motivos por los que la aplicación no arranca; se añaden tres. El humano aprobó el 2026-12-29 sustituirla por una versión ampliada con los tres motivos nuevos
 **Datos ya guardados:** los ficheros actuales se siguen cargando. Un fichero editado a mano con relaciones no válidas hay que corregirlo a mano
-**Dudas:** ninguna
+**Dudas:** ninguna; el humano decidió los motivos de C6 el 2026-12-29
 
 Depende de HU-11.
 
@@ -325,15 +325,15 @@ Como usuario, quiero eliminar una tarea junto con todas sus descendientes para d
 **Criterios**
 - **HU-15-C1:** si pido expresamente la eliminación en cascada (`DELETE /tasks/{id}?cascade=true`), se borran la tarea y todas sus descendientes, de cualquier nivel, y recibo una confirmación sin contenido (204).
 - **HU-15-C2:** las demás tareas no cambian, tampoco el padre de la tarea eliminada.
-- **HU-15-C3:** si no pido la cascada y la tarea tiene subtareas, se rechaza (409) y no se borra nada.
+- **HU-15-C3:** si no pido la cascada y la tarea tiene subtareas, se rechaza (409) con el mensaje "La tarea tiene subtareas" (P-14) y no se borra nada.
 - **HU-15-C4:** si la tarea no existe, se avisa de que no se ha encontrado (404) y no se borra nada.
 - **HU-15-C5:** si la eliminación no se puede guardar, se avisa como en HU-07-C6 y no se borra ninguna.
 - **HU-15-C6:** no se reutiliza el identificador de ninguna de las tareas eliminadas, tampoco después de reiniciar.
-- **HU-15-C7:** si el valor de `cascade` no es válido, por ejemplo `cascade=abc`, la petición se rechaza (422) y no se borra nada.
+- **HU-15-C7:** si el valor de `cascade` no es válido, por ejemplo `cascade=abc` o vacío, la petición se rechaza (422) y no se borra nada. Se admiten, sin distinguir mayúsculas (P-18): `true`, `1`, `yes`, `y`, `on` y `t` para pedir la cascada, y `false`, `0`, `no`, `n`, `off` y `f` para no pedirla.
 
 **Choca con:** RN-10: "eliminar borra la tarea de forma definitiva. Las demás no cambian"; con la cascada también se borran las descendientes. El humano aprobó el 2026-12-29 sustituirla por una regla nueva, común con HU-11; los identificadores siguen sin reutilizarse
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna; el humano decidió C7 el 2026-12-29
+**Dudas:** ninguna; el humano decidió el 2026-12-29 el mensaje de C3 y lo que precisa C7
 
 Depende de HU-11.
 
