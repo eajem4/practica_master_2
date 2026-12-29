@@ -69,7 +69,8 @@ missing, ask for it and stop.
    or the one the human asks for is not ready, say what it is missing and stop: it has to go through
    `backlog` mode first.
 3. Propose a one-sentence **goal** and between 1 and 3 ready stories, by priority. Respect the ones
-   the human has chosen.
+   the human has chosen, even if there are more: sprints 3, 4 and 5 have one whole block each (see
+   "Sprints" in `AGENTS.md`).
 4. Create `docs/sprints/sprint-NN.md` from the template below with state `Propuesto`. If it already
    exists, edit it; do not overwrite it.
 5. Leave the "Tareas" section empty: the arquitecto fills it in.

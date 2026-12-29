@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, que se guardan en un fichero JSON.
+API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, y dividirlas en subtareas. Todo se guarda en un fichero JSON.
 
 ## Requisitos
 
@@ -33,9 +33,12 @@ La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva
 |---|---|---|
 | `POST /tasks` | Crea una tarea | 201 con la tarea creada |
 | `GET /tasks/{id}` | Consulta una tarea | 200 con la tarea |
-| `GET /tasks` | Lista todas las tareas, por orden de `id` | 200 con la lista, vacía si no hay tareas |
+| `GET /tasks` | Lista todas las tareas, también las subtareas, por orden de `id` | 200 con la lista, vacía si no hay tareas |
 | `PUT /tasks/{id}` | Sustituye todos los datos de una tarea, salvo su `id` | 200 con la tarea modificada |
-| `DELETE /tasks/{id}` | Elimina una tarea de forma definitiva | 204 sin contenido |
+| `DELETE /tasks/{id}` | Elimina de forma definitiva una tarea sin subtareas | 204 sin contenido |
+| `DELETE /tasks/{id}?cascade=true` | Elimina una tarea y todas las que cuelgan de ella | 204 sin contenido |
+| `GET /tasks/{id}/subtasks` | Lista las subtareas directas de una tarea, por orden de `id` | 200 con la lista, vacía si no tiene subtareas |
+| `GET /tasks/{id}/ancestors` | Muestra de qué tareas cuelga, desde la principal hasta su padre | 200 con la lista, vacía si es una tarea principal |
 
 En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto. El `id` de una tarea eliminada no se vuelve a usar.
 
@@ -50,8 +53,23 @@ En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto
 | `effort_hours` | Horas estimadas: 0 o más, admite decimales | `0` |
 | `status` | `pendiente`, `en progreso`, `en revisión` o `completada` | `"pendiente"` |
 | `assigned_to` | Persona asignada | `null` |
+| `parent_id` | `id` de la tarea padre, o `null` si es una tarea principal | `null` |
 
 `effort_hours` también se puede enviar como texto con punto decimal, por ejemplo `"2.5"`; se guarda como número. Los campos desconocidos se ignoran.
+
+### Subtareas
+
+Una subtarea es una tarea normal que indica en `parent_id` de qué tarea cuelga. Para crear una dentro de la tarea 1:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Leer las cláusulas", "parent_id": 1}'
+```
+
+- **Mover:** un `PUT` con otro `parent_id` cambia la tarea de padre, junto con todo lo que cuelga de ella. Si no se envía `parent_id`, la tarea pasa a ser principal.
+- **Límites:** hay 10 niveles como máximo, contando la tarea principal, y una tarea no puede colgar de sí misma ni de sus descendientes.
+- **Eliminar:** una tarea con subtareas solo se elimina con `cascade=true`, que borra también todas sus descendientes. Sin ese parámetro se responde 409 y no se borra nada.
 
 ### Ejemplo
 
@@ -71,6 +89,7 @@ Respuesta:
   "effort_hours": 2.5,
   "status": "pendiente",
   "assigned_to": null,
+  "parent_id": null,
   "id": 1
 }
 ```
@@ -81,7 +100,8 @@ Respuesta:
 |---|---|
 | 400 | El cuerpo de la petición no está en UTF-8 |
 | 404 | No existe ninguna tarea con ese `id` |
-| 422 | Falta `title`, algún dato no es válido o el `id` de la ruta no es un número entero |
+| 409 | La tarea que se quiere eliminar tiene subtareas, se superan los 10 niveles o una tarea colgaría de sí misma o de una descendiente |
+| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe, el `id` de la ruta no es un número entero o el valor de `cascade` no es válido |
 | 500 | El cambio no se ha podido guardar; las tareas quedan como estaban |
 
 Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{"title": "Revisar contrato", "priority": "urgente"}`:
@@ -102,13 +122,17 @@ Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{
 
 Las tareas se guardan en `db/tareas.json` con cada cambio y se cargan al arrancar la aplicación, así que se conservan al reiniciarla. Si el fichero no existe, la aplicación arranca sin tareas y lo crea al guardar la primera.
 
-Si el fichero está dañado o contiene datos no válidos, la aplicación no arranca, para no perder las tareas, y deja el fichero como estaba. El motivo aparece en la consola, al final del error:
+Los ficheros guardados antes de que existieran las subtareas también se cargan: sus tareas quedan como principales.
+
+Si el fichero está dañado, contiene datos no válidos o las relaciones entre tareas no son correctas (un padre que no existe, un ciclo o más de 10 niveles), la aplicación no arranca, para no perder las tareas, y deja el fichero como estaba. El motivo aparece en la consola, al final del error:
 
 ```text
 No se ha podido cargar db/tareas.json: tareas.0.priority: Input should be 'baja', 'media', 'alta' or 'bloqueante'
 ```
 
-Las tareas se cuentan desde 0: `tareas.0` es la primera del fichero. Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repite el comando. Si prefieres empezar sin tareas, mueve el fichero a otra carpeta.
+Las tareas se cuentan desde 0: `tareas.0` es la primera del fichero. En cambio, los errores de jerarquía indican el `id`: `parent_id: la tarea 7 tiene un padre que no existe` se refiere a la tarea con `id` 7.
+
+Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repite el comando. Si prefieres empezar sin tareas, mueve el fichero a otra carpeta.
 
 ## Estructura del proyecto
 

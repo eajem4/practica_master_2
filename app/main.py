@@ -1,16 +1,19 @@
 """Punto de entrada de la API: crea la aplicación y registra las rutas.
 
-También carga las tareas al arrancar y define el formato de los errores 422.
+También carga las tareas al arrancar, define el formato de los errores 422 y
+completa el esquema OpenAPI.
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app import storage
+from app.models import TaskCreate
 from app.routers import tareas
 
 
@@ -57,3 +60,21 @@ def responder_datos_no_validos(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": errores},
     )
+
+
+def generar_esquema() -> dict[str, Any]:
+    """Genera el esquema OpenAPI con el ejemplo completo de `TaskCreate`.
+
+    FastAPI quita los valores `null` de los ejemplos, así que el de
+    `TaskCreate` perdería `parent_id` (CA-198). Aquí se repone el original.
+
+    Returns:
+        El esquema que se publica en `/openapi.json` y usa `/docs`.
+    """
+    esquema = FastAPI.openapi(app)
+    entrada = esquema["components"]["schemas"]["TaskCreate"]
+    entrada["examples"] = TaskCreate.model_json_schema()["examples"]
+    return esquema
+
+
+app.openapi = generar_esquema  # type: ignore[method-assign]

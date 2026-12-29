@@ -1,9 +1,14 @@
-"""Endpoints de tareas (`/tasks`): alta, consulta, cambio y eliminación."""
+"""Endpoints de tareas (`/tasks`).
+
+Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas
+y de su ruta.
+"""
 
 import logging
 from typing import Annotated, Any, TypeAlias
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi.exceptions import RequestValidationError
 
 from app import storage
 from app.models import RespuestaError, Task, TaskCreate
@@ -19,26 +24,41 @@ Respuestas: TypeAlias = dict[int | str, dict[str, Any]]
 NO_ENCONTRADA: str = "Tarea no encontrada"
 NO_GUARDADA: str = "No se ha podido guardar la tarea"
 NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
+PADRE_INEXISTENTE: str = "La tarea padre no existe"
+DEMASIADOS_NIVELES: str = "Se supera el máximo de 10 niveles"
+TIENE_SUBTAREAS: str = "La tarea tiene subtareas"
+FORMA_UN_CICLO: str = (
+    "Una tarea no puede colgar de sí misma ni de sus descendientes"
+)
 
 
 def documentar_error(
-    codigo: int, descripcion: str, mensaje: str
+    codigo: int, descripcion: str, *mensajes: str
 ) -> Respuestas:
     """Describe una respuesta de error para el esquema OpenAPI.
 
     Args:
         codigo: Código HTTP de la respuesta.
         descripcion: Cuándo se produce el error.
-        mensaje: Texto de `detail` que se muestra como ejemplo.
+        mensajes: Textos de `detail` que se muestran como ejemplo.
 
     Returns:
         La respuesta, con el formato del parámetro `responses` de FastAPI.
     """
+    contenido: dict[str, Any]
+    if len(mensajes) == 1:
+        contenido = {"example": {"detail": mensajes[0]}}
+    else:
+        contenido = {
+            "examples": {
+                mensaje: {"value": {"detail": mensaje}} for mensaje in mensajes
+            }
+        }
     return {
         codigo: {
             "model": RespuestaError,
             "description": descripcion,
-            "content": {"application/json": {"example": {"detail": mensaje}}},
+            "content": {"application/json": contenido},
         }
     }
 
@@ -53,6 +73,22 @@ ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
     status.HTTP_404_NOT_FOUND,
     "Ninguna tarea tiene ese identificador.",
     NO_ENCONTRADA,
+)
+ERROR_NIVELES: Respuestas = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "El padre está en el último nivel permitido; no cambia nada.",
+    DEMASIADOS_NIVELES,
+)
+ERROR_MOVER: Respuestas = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "Se forma un ciclo o se supera el máximo de niveles; no cambia nada.",
+    FORMA_UN_CICLO,
+    DEMASIADOS_NIVELES,
+)
+ERROR_SUBTAREAS: Respuestas = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "La tarea tiene subtareas y no se pide la cascada; no cambia nada.",
+    TIENE_SUBTAREAS,
 )
 ERROR_GUARDAR: Respuestas = documentar_error(
     status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -96,12 +132,46 @@ def error_al_guardar(mensaje: str) -> HTTPException:
     )
 
 
+def error_padre_inexistente() -> RequestValidationError:
+    """Prepara el error 422 de un `parent_id` que no existe.
+
+    Tiene el mismo formato que los errores de validación de FastAPI.
+
+    Returns:
+        El error, para que lo lance el endpoint.
+    """
+    return RequestValidationError(
+        [
+            {
+                "type": "value_error",
+                "loc": ("body", "parent_id"),
+                "msg": PADRE_INEXISTENTE,
+            }
+        ]
+    )
+
+
+def error_conflicto(mensaje: str) -> HTTPException:
+    """Prepara el error 409 de una operación que la jerarquía no permite.
+
+    Args:
+        mensaje: Texto para la respuesta.
+
+    Returns:
+        El error, para que lo lance el endpoint.
+    """
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=mensaje,
+    )
+
+
 # En los docstrings, \f corta el texto que FastAPI muestra en /docs.
 @router.post(
     "",
     response_model=Task,
     status_code=status.HTTP_201_CREATED,
-    responses={**ERROR_CUERPO, **ERROR_GUARDAR},
+    responses={**ERROR_CUERPO, **ERROR_NIVELES, **ERROR_GUARDAR},
 )
 def crear_tarea(datos: TaskCreate) -> Task:
     """Crea una tarea y la devuelve con su identificador.
@@ -113,10 +183,16 @@ def crear_tarea(datos: TaskCreate) -> Task:
         La tarea creada.
 
     Raises:
-        HTTPException: 500 si la tarea no se puede guardar.
+        RequestValidationError: 422 si el padre indicado no existe.
+        HTTPException: 409 si se supera el máximo de niveles; 500 si la
+            tarea no se puede guardar.
     """
     try:
         return storage.crear(datos)
+    except storage.ErrorPadre as error:
+        raise error_padre_inexistente() from error
+    except storage.ErrorNiveles as error:
+        raise error_conflicto(DEMASIADOS_NIVELES) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
 
@@ -153,14 +229,69 @@ def listar_tareas() -> list[Task]:
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    return list(storage.tareas.values())
+    # Con el cerrojo, para no ver a medias una eliminación en cascada.
+    with storage.cerrojo:
+        return list(storage.tareas.values())
+
+
+@router.get(
+    "/{id}/subtasks",
+    response_model=list[Task],
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def listar_subtareas(id: IdTarea) -> list[Task]:
+    """Devuelve las subtareas directas de una tarea, en orden de id.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        Las subtareas; una lista vacía si no tiene ninguna.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id.
+    """
+    subtareas = storage.listar_subtareas(id)
+    if subtareas is None:
+        raise error_no_encontrada()
+    return subtareas
+
+
+@router.get(
+    "/{id}/ancestors",
+    response_model=list[Task],
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def listar_ruta(id: IdTarea) -> list[Task]:
+    """Devuelve la ruta de una tarea: de la principal a su padre, en orden.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        La ruta, sin la propia tarea; una lista vacía si es principal.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id.
+    """
+    ruta = storage.listar_ruta(id)
+    if ruta is None:
+        raise error_no_encontrada()
+    return ruta
 
 
 @router.put(
     "/{id}",
     response_model=Task,
     status_code=status.HTTP_200_OK,
-    responses={**ERROR_CUERPO, **ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_MOVER,
+        **ERROR_GUARDAR,
+    },
 )
 def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     """Sustituye todos los datos de una tarea, salvo su identificador.
@@ -175,11 +306,19 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
         La tarea modificada.
 
     Raises:
-        HTTPException: 404 si ninguna tarea tiene ese id; 500 si la
-            modificación no se puede guardar.
+        RequestValidationError: 422 si el padre indicado no existe.
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si se forma un
+            ciclo o se supera el máximo de niveles; 500 si la modificación no
+            se puede guardar.
     """
     try:
         tarea = storage.modificar(id, datos)
+    except storage.ErrorPadre as error:
+        raise error_padre_inexistente() from error
+    except storage.ErrorCiclo as error:
+        raise error_conflicto(FORMA_UN_CICLO) from error
+    except storage.ErrorNiveles as error:
+        raise error_conflicto(DEMASIADOS_NIVELES) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
     if tarea is None:
@@ -191,20 +330,33 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     "/{id}",
     response_model=None,
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={**ERROR_NO_ENCONTRADA, **ERROR_ELIMINAR},
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_SUBTAREAS, **ERROR_ELIMINAR},
 )
-def eliminar_tarea(id: IdTarea) -> None:
+def eliminar_tarea(
+    id: IdTarea,
+    cascade: Annotated[
+        bool,
+        Query(description="Si se eliminan también todas sus descendientes."),
+    ] = False,
+) -> None:
     """Elimina de forma definitiva la tarea indicada.
+
+    Si tiene subtareas, solo se elimina con `cascade=true`, que elimina
+    también todas sus descendientes.
     \f
     Args:
         id: Identificador de la tarea.
+        cascade: Si se eliminan también todas sus descendientes.
 
     Raises:
-        HTTPException: 404 si ninguna tarea tiene ese id; 500 si la
-            eliminación no se puede guardar.
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si la tarea
+            tiene subtareas y no se pide la cascada; 500 si la eliminación no
+            se puede guardar.
     """
     try:
-        eliminada = storage.eliminar(id)
+        eliminada = storage.eliminar(id, cascade)
+    except storage.ErrorSubtareas as error:
+        raise error_conflicto(TIENE_SUBTAREAS) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_ELIMINADA) from error
     if not eliminada:

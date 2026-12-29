@@ -1,7 +1,8 @@
 """Almacén de tareas: estado en memoria y guardado en un fichero JSON.
 
 El estado se carga del fichero al arrancar la aplicación y cada cambio se
-guarda en él antes de aplicarlo en memoria.
+guarda en él antes de aplicarlo en memoria. También comprueba la jerarquía de
+las tareas: padres que existen, sin ciclos y con un máximo de niveles.
 """
 
 import json
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app.models import Task, TaskCreate
 
 RUTA_DB: Path = Path("db/tareas.json")
+NIVEL_MAXIMO: int = 10
 
 tareas: dict[int, Task] = {}
 siguiente_id: int = 1
@@ -25,6 +27,22 @@ class ErrorGuardado(Exception):
 
 class ErrorCarga(Exception):
     """No se han podido cargar las tareas del fichero de datos."""
+
+
+class ErrorPadre(Exception):
+    """El padre indicado no existe."""
+
+
+class ErrorNiveles(Exception):
+    """El cambio supera el máximo de niveles permitido."""
+
+
+class ErrorCiclo(Exception):
+    """El nuevo padre es la propia tarea o una descendiente."""
+
+
+class ErrorSubtareas(Exception):
+    """La tarea tiene subtareas y no se ha pedido la cascada."""
 
 
 class FicheroDatos(BaseModel):
@@ -52,6 +70,73 @@ def reset() -> None:
     siguiente_id = 1
 
 
+def comprobar_padres(padres: dict[int, int | None]) -> None:
+    """Comprueba que existen los padres de todas las tareas.
+
+    Args:
+        padres: Id del padre de cada tarea; `None` si es principal.
+
+    Raises:
+        ValueError: Si el padre de alguna tarea no existe.
+    """
+    for id, padre in padres.items():
+        if padre is not None and padre not in padres:
+            raise ValueError(
+                f"parent_id: la tarea {id} tiene un padre que no existe"
+            )
+
+
+def comprobar_ciclos(padres: dict[int, int | None]) -> None:
+    """Comprueba que ninguna tarea es descendiente de sí misma.
+
+    Debe llamarse después de `comprobar_padres`: da por hecho que todos los
+    padres existen.
+
+    Args:
+        padres: Id del padre de cada tarea; `None` si es principal.
+
+    Raises:
+        ValueError: Si hay un ciclo; nombra una tarea que está dentro de él.
+    """
+    revisadas: set[int] = set()
+    for id in padres:
+        recorrido: set[int] = set()
+        actual: int | None = id
+        while actual is not None and actual not in revisadas:
+            if actual in recorrido:
+                raise ValueError(
+                    f"parent_id: la tarea {actual} forma parte de un ciclo"
+                )
+            recorrido.add(actual)
+            actual = padres[actual]
+        revisadas |= recorrido
+
+
+def comprobar_niveles(padres: dict[int, int | None]) -> None:
+    """Comprueba que ninguna tarea pasa de `NIVEL_MAXIMO`.
+
+    Debe llamarse después de `comprobar_padres` y `comprobar_ciclos`: da por
+    hecho que todos los padres existen y que no hay ciclos.
+
+    Args:
+        padres: Id del padre de cada tarea; `None` si es principal.
+
+    Raises:
+        ValueError: Si alguna tarea supera el máximo de niveles.
+    """
+    for id in padres:
+        nivel = 0
+        actual: int | None = id
+        while actual is not None:
+            nivel += 1
+            if nivel > NIVEL_MAXIMO:
+                raise ValueError(
+                    f"parent_id: la tarea {id} supera el máximo de "
+                    f"{NIVEL_MAXIMO} niveles"
+                )
+            actual = padres[actual]
+
+
 def leer_fichero() -> FicheroDatos:
     """Lee y valida el contenido de `RUTA_DB`.
 
@@ -60,8 +145,9 @@ def leer_fichero() -> FicheroDatos:
 
     Raises:
         OSError: Si el fichero existe pero no se puede leer.
-        ValueError: Si no es JSON en UTF-8, no cumple el formato o repite
-            algún id.
+        ValueError: Si no es JSON en UTF-8, no cumple el formato, repite
+            algún id o su jerarquía no es válida: un padre que no existe, un
+            ciclo o demasiados niveles.
     """
     try:
         texto = RUTA_DB.read_text(encoding="utf-8")
@@ -71,6 +157,10 @@ def leer_fichero() -> FicheroDatos:
     ids = [tarea.id for tarea in datos.tareas]
     if len(set(ids)) < len(ids):
         raise ValueError("hay varias tareas con el mismo id")
+    padres = {tarea.id: tarea.parent_id for tarea in datos.tareas}
+    comprobar_padres(padres)
+    comprobar_ciclos(padres)
+    comprobar_niveles(padres)
     return datos
 
 
@@ -146,6 +236,80 @@ def guardar(lista: list[Task], ultimo_id: int) -> None:
         raise ErrorGuardado from error
 
 
+def calcular_linea(id: int) -> list[int]:
+    """Calcula los ids que van de una tarea a su tarea principal.
+
+    Debe llamarse con el cerrojo ya tomado. Da por hecho que la tarea existe
+    y que no hay ciclos.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El id de la tarea, el de su padre y así hasta la principal. Su
+        longitud es el nivel de la tarea.
+    """
+    linea: list[int] = []
+    actual: int | None = id
+    while actual is not None:
+        linea.append(actual)
+        actual = tareas[actual].parent_id
+    return linea
+
+
+def calcular_rama(id: int) -> list[set[int]]:
+    """Calcula los ids de una tarea y sus descendientes, por niveles.
+
+    Debe llamarse con el cerrojo ya tomado. Da por hecho que no hay ciclos.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        Un conjunto de ids por nivel: primero el de la propia tarea, después
+        el de sus subtareas y así sucesivamente.
+    """
+    niveles: list[set[int]] = []
+    nivel = {id}
+    while nivel:
+        niveles.append(nivel)
+        nivel = {t.id for t in tareas.values() if t.parent_id in nivel}
+    return niveles
+
+
+def listar_subtareas(id: int) -> list[Task] | None:
+    """Busca las subtareas directas de una tarea.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        Las subtareas en orden creciente de id, o `None` si ninguna tarea
+        tiene ese id.
+    """
+    with cerrojo:
+        if id not in tareas:
+            return None
+        return [tarea for tarea in tareas.values() if tarea.parent_id == id]
+
+
+def listar_ruta(id: int) -> list[Task] | None:
+    """Busca las tareas de las que cuelga una tarea.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        Las tareas desde la principal hasta el padre, sin la propia tarea, o
+        `None` si ninguna tarea tiene ese id.
+    """
+    with cerrojo:
+        if id not in tareas:
+            return None
+        ascendentes = calcular_linea(id)[1:]
+        return [tareas[ascendente] for ascendente in reversed(ascendentes)]
+
+
 def crear(datos: TaskCreate) -> Task:
     """Crea una tarea con el siguiente id y la guarda.
 
@@ -156,10 +320,17 @@ def crear(datos: TaskCreate) -> Task:
         La tarea creada, con su id.
 
     Raises:
+        ErrorPadre: Si el padre indicado no existe.
+        ErrorNiveles: Si el padre ya está en el último nivel permitido.
         ErrorGuardado: Si no se puede guardar; la tarea no se crea.
     """
     global siguiente_id
     with cerrojo:
+        if datos.parent_id is not None:
+            if datos.parent_id not in tareas:
+                raise ErrorPadre
+            if len(calcular_linea(datos.parent_id)) >= NIVEL_MAXIMO:
+                raise ErrorNiveles
         tarea = Task(id=siguiente_id, **datos.model_dump())
         # Primero el fichero: si falla el guardado, la memoria no cambia.
         guardar([*tareas.values(), tarea], ultimo_id=tarea.id)
@@ -180,11 +351,24 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
         La tarea modificada, o `None` si ninguna tiene ese id.
 
     Raises:
+        ErrorPadre: Si el padre indicado no existe, aunque tampoco exista la
+            tarea.
+        ErrorCiclo: Si el padre es la propia tarea o una descendiente.
+        ErrorNiveles: Si la tarea o alguna descendiente pasa del último nivel
+            permitido.
         ErrorGuardado: Si no se puede guardar; la tarea no cambia.
     """
     with cerrojo:
+        if datos.parent_id is not None and datos.parent_id not in tareas:
+            raise ErrorPadre
         if id not in tareas:
             return None
+        if datos.parent_id is not None:
+            linea = calcular_linea(datos.parent_id)
+            if id in linea:
+                raise ErrorCiclo
+            if len(linea) + len(calcular_rama(id)) > NIVEL_MAXIMO:
+                raise ErrorNiveles
         tarea = Task(id=id, **datos.model_dump())
         nuevas = {**tareas, id: tarea}
         guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
@@ -192,22 +376,30 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
     return tarea
 
 
-def eliminar(id: int) -> bool:
+def eliminar(id: int, cascada: bool = False) -> bool:
     """Elimina una tarea de forma definitiva; su id no se reutiliza.
 
     Args:
         id: Identificador de la tarea.
+        cascada: Si es `True`, elimina también todas sus descendientes.
 
     Returns:
         `True` si se ha eliminado, o `False` si ninguna tiene ese id.
 
     Raises:
-        ErrorGuardado: Si no se puede guardar; la tarea no se elimina.
+        ErrorSubtareas: Si la tarea tiene subtareas y no se pide la cascada;
+            no se elimina nada.
+        ErrorGuardado: Si no se puede guardar; no se elimina nada.
     """
     with cerrojo:
         if id not in tareas:
             return False
-        restantes = [tarea for tarea in tareas.values() if tarea.id != id]
+        niveles = calcular_rama(id)
+        if len(niveles) > 1 and not cascada:
+            raise ErrorSubtareas
+        rama: set[int] = set().union(*niveles)
+        restantes = [t for t in tareas.values() if t.id not in rama]
         guardar(restantes, ultimo_id=siguiente_id - 1)
-        del tareas[id]
+        for eliminada in rama:
+            del tareas[eliminada]
     return True

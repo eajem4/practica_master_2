@@ -26,7 +26,15 @@ VALORES_POR_DEFECTO = {
     "effort_hours": 0,
     "status": "pendiente",
     "assigned_to": None,
+    "parent_id": None,
 }
+
+# Textos de los errores 409 (P-14, P-15 y P-16).
+TIENE_SUBTAREAS = "La tarea tiene subtareas"
+DEMASIADOS_NIVELES = "Se supera el máximo de 10 niveles"
+FORMA_UN_CICLO = (
+    "Una tarea no puede colgar de sí misma ni de sus descendientes"
+)
 
 # Peticiones cuyo cuerpo entero no es valido: argumentos para el cliente.
 PETICION_SIN_CUERPO = {}
@@ -66,6 +74,62 @@ def eliminar_tarea(cliente, id_tarea):
     """Elimina una tarea y comprueba el 204."""
     respuesta = cliente.delete(f"/tasks/{id_tarea}")
     assert respuesta.status_code == 204, respuesta.text
+
+
+# --- jerarquia
+
+
+def tarea_esperada(id_tarea, titulo, padre=None):
+    """Tarea con ese titulo y ese padre, y los demas valores por defecto."""
+    return {
+        "id": id_tarea,
+        "title": titulo,
+        **VALORES_POR_DEFECTO,
+        "parent_id": padre,
+    }
+
+
+def pedir_subtarea(cliente, padre):
+    """"Creo una subtarea de P" (seccion 7): devuelve la respuesta."""
+    return cliente.post("/tasks", json={"title": "S", "parent_id": padre})
+
+
+def crear_subtarea(cliente, padre):
+    """Crea una subtarea, comprueba el 201 y devuelve el cuerpo."""
+    return crear_tarea(cliente, {"title": "S", "parent_id": padre})
+
+
+def pedir_mover(cliente, id_tarea, padre):
+    """"Muevo la tarea N a P" (seccion 7): devuelve la respuesta."""
+    return cliente.put(
+        f"/tasks/{id_tarea}", json={"title": "T", "parent_id": padre}
+    )
+
+
+def mover_tarea(cliente, id_tarea, padre):
+    """Mueve una tarea, comprueba el 200 y devuelve el cuerpo."""
+    return modificar_tarea(
+        cliente, id_tarea, {"title": "T", "parent_id": padre}
+    )
+
+
+def crear_cadena(cliente, niveles):
+    """"Cadena de N niveles" (seccion 7), con las tareas 1 a N."""
+    creadas = [crear_tarea(cliente, {"title": "A"})]
+    for padre in range(1, niveles):
+        creadas.append(crear_subtarea(cliente, padre))
+    return creadas
+
+
+def crear_arbol(cliente):
+    """"Arbol de ejemplo" (seccion 7): devuelve las tareas 1 a 5."""
+    return [
+        crear_tarea(cliente, {"title": "A"}),
+        crear_subtarea(cliente, 1),
+        crear_subtarea(cliente, 1),
+        crear_subtarea(cliente, 2),
+        crear_tarea(cliente, {"title": "E"}),
+    ]
 
 
 def enviar_texto(cliente, texto):
@@ -108,6 +172,26 @@ def comprobar_formato_de_errores(respuesta):
     for error in errores:
         assert set(error) == {"type", "loc", "msg"}
     return errores
+
+
+def comprobar_padre_inexistente(respuesta):
+    """Comprueba el "error de padre inexistente": el cuerpo exacto de P-13."""
+    assert respuesta.status_code == 422, respuesta.text
+    assert respuesta.json() == {
+        "detail": [
+            {
+                "type": "value_error",
+                "loc": ["body", "parent_id"],
+                "msg": "La tarea padre no existe",
+            }
+        ]
+    }
+
+
+def comprobar_error(respuesta, codigo, mensaje):
+    """Comprueba el codigo y que el cuerpo es solo ese `detail`."""
+    assert respuesta.status_code == codigo, respuesta.text
+    assert respuesta.json() == {"detail": mensaje}
 
 
 # --- arranque

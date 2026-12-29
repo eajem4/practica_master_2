@@ -355,7 +355,7 @@ def test_ca48_carga_el_formato_del_sprint_1(ruta_db):
     assert respuesta.status_code == 200
     assert respuesta.json() == [
         {"id": 1, "title": "A", **VALORES_POR_DEFECTO},
-        {"id": 2, **TODOS_LOS_DATOS},
+        {"id": 2, **TODOS_LOS_DATOS, "parent_id": None},
         {"id": 3, "title": "C", **VALORES_POR_DEFECTO},
     ]
 

@@ -1,7 +1,10 @@
-"""Pruebas de `DELETE /tasks/{id}` (HU-07)."""
+"""Pruebas de `DELETE /tasks/{id}` sin cascada (HU-07 y HU-11)."""
 
 from tests.utilidades import (
+    TIENE_SUBTAREAS,
     arrancar,
+    comprobar_error,
+    crear_subtarea,
     crear_tarea,
     eliminar_con_guardado_fallido,
     eliminar_tarea,
@@ -94,6 +97,63 @@ def test_ca120_eliminar_tarea_inexistente_no_cambia_el_fichero(
 
     assert respuesta.status_code == 404
     assert ruta_db.read_bytes() == contenido_previo
+
+
+# --- tarea con subtareas
+
+
+def test_ca164_eliminar_tarea_con_subtareas_da_409(cliente):
+    crear_varias(cliente, "A")
+    crear_subtarea(cliente, 1)
+
+    respuesta = cliente.delete("/tasks/1")
+
+    comprobar_error(respuesta, 409, TIENE_SUBTAREAS)
+
+
+def test_ca165_el_409_no_elimina_ninguna_tarea(cliente):
+    (padre,) = crear_varias(cliente, "A")
+    subtarea = crear_subtarea(cliente, 1)
+    rechazada = cliente.delete("/tasks/1")
+    assert rechazada.status_code == 409
+
+    respuesta = cliente.get("/tasks")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [padre, subtarea]
+
+
+def test_ca166_el_409_no_cambia_el_fichero(cliente, ruta_db):
+    crear_varias(cliente, "A")
+    crear_subtarea(cliente, 1)
+    contenido_previo = ruta_db.read_bytes()
+
+    respuesta = cliente.delete("/tasks/1")
+
+    assert respuesta.status_code == 409
+    assert ruta_db.read_bytes() == contenido_previo
+
+
+def test_ca167_eliminar_la_subtarea_no_cambia_el_padre(cliente):
+    (padre,) = crear_varias(cliente, "A")
+    crear_subtarea(cliente, 1)
+    eliminar_tarea(cliente, 2)
+
+    respuesta = cliente.get("/tasks")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == [padre]
+
+
+def test_ca168_sin_su_unica_subtarea_se_puede_eliminar(cliente):
+    crear_varias(cliente, "A")
+    crear_subtarea(cliente, 1)
+    eliminar_tarea(cliente, 2)
+
+    respuesta = cliente.delete("/tasks/1")
+
+    assert respuesta.status_code == 204
+    assert respuesta.content == b""
 
 
 # --- el id no se reutiliza
