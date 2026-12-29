@@ -152,3 +152,9 @@ class Task(TaskCreate):
     id: int = Field(
         ge=1, strict=True, description="Identificador único de la tarea."
     )
+
+
+class RespuestaError(BaseModel):
+    """Cuerpo de las respuestas de error, salvo las 422."""
+
+    detail: str = Field(description="Explicación del error.")

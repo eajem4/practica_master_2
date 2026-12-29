@@ -1,12 +1,12 @@
 """Endpoints de tareas (`/tasks`): alta, consulta, cambio y eliminación."""
 
 import logging
-from typing import Annotated, TypeAlias
+from typing import Annotated, Any, TypeAlias
 
 from fastapi import APIRouter, HTTPException, Path, status
 
 from app import storage
-from app.models import Task, TaskCreate
+from app.models import RespuestaError, Task, TaskCreate
 
 router: APIRouter = APIRouter(prefix="/tasks", tags=["tareas"])
 registro: logging.Logger = logging.getLogger(__name__)
@@ -14,6 +14,56 @@ registro: logging.Logger = logging.getLogger(__name__)
 IdTarea: TypeAlias = Annotated[
     int, Path(description="Identificador de la tarea.")
 ]
+Respuestas: TypeAlias = dict[int | str, dict[str, Any]]
+
+NO_ENCONTRADA: str = "Tarea no encontrada"
+NO_GUARDADA: str = "No se ha podido guardar la tarea"
+NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
+
+
+def documentar_error(
+    codigo: int, descripcion: str, mensaje: str
+) -> Respuestas:
+    """Describe una respuesta de error para el esquema OpenAPI.
+
+    Args:
+        codigo: Código HTTP de la respuesta.
+        descripcion: Cuándo se produce el error.
+        mensaje: Texto de `detail` que se muestra como ejemplo.
+
+    Returns:
+        La respuesta, con el formato del parámetro `responses` de FastAPI.
+    """
+    return {
+        codigo: {
+            "model": RespuestaError,
+            "description": descripcion,
+            "content": {"application/json": {"example": {"detail": mensaje}}},
+        }
+    }
+
+
+# Este 400 lo genera FastAPI, con su texto en inglés.
+ERROR_CUERPO: Respuestas = documentar_error(
+    status.HTTP_400_BAD_REQUEST,
+    "El cuerpo no está en UTF-8.",
+    "There was an error parsing the body",
+)
+ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
+    status.HTTP_404_NOT_FOUND,
+    "Ninguna tarea tiene ese identificador.",
+    NO_ENCONTRADA,
+)
+ERROR_GUARDAR: Respuestas = documentar_error(
+    status.HTTP_500_INTERNAL_SERVER_ERROR,
+    "La tarea no se puede guardar; no cambia nada.",
+    NO_GUARDADA,
+)
+ERROR_ELIMINAR: Respuestas = documentar_error(
+    status.HTTP_500_INTERNAL_SERVER_ERROR,
+    "La eliminación no se puede guardar; no cambia nada.",
+    NO_ELIMINADA,
+)
 
 
 def error_no_encontrada() -> HTTPException:
@@ -24,7 +74,7 @@ def error_no_encontrada() -> HTTPException:
     """
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
-        detail="Tarea no encontrada",
+        detail=NO_ENCONTRADA,
     )
 
 
@@ -47,7 +97,12 @@ def error_al_guardar(mensaje: str) -> HTTPException:
 
 
 # En los docstrings, \f corta el texto que FastAPI muestra en /docs.
-@router.post("", response_model=Task, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=Task,
+    status_code=status.HTTP_201_CREATED,
+    responses={**ERROR_CUERPO, **ERROR_GUARDAR},
+)
 def crear_tarea(datos: TaskCreate) -> Task:
     """Crea una tarea y la devuelve con su identificador.
     \f
@@ -63,10 +118,15 @@ def crear_tarea(datos: TaskCreate) -> Task:
     try:
         return storage.crear(datos)
     except storage.ErrorGuardado as error:
-        raise error_al_guardar("No se ha podido guardar la tarea") from error
+        raise error_al_guardar(NO_GUARDADA) from error
 
 
-@router.get("/{id}", response_model=Task, status_code=status.HTTP_200_OK)
+@router.get(
+    "/{id}",
+    response_model=Task,
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
 def consultar_tarea(id: IdTarea) -> Task:
     """Devuelve la tarea que tiene el identificador indicado.
     \f
@@ -96,7 +156,12 @@ def listar_tareas() -> list[Task]:
     return list(storage.tareas.values())
 
 
-@router.put("/{id}", response_model=Task, status_code=status.HTTP_200_OK)
+@router.put(
+    "/{id}",
+    response_model=Task,
+    status_code=status.HTTP_200_OK,
+    responses={**ERROR_CUERPO, **ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
+)
 def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     """Sustituye todos los datos de una tarea, salvo su identificador.
 
@@ -116,14 +181,17 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     try:
         tarea = storage.modificar(id, datos)
     except storage.ErrorGuardado as error:
-        raise error_al_guardar("No se ha podido guardar la tarea") from error
+        raise error_al_guardar(NO_GUARDADA) from error
     if tarea is None:
         raise error_no_encontrada()
     return tarea
 
 
 @router.delete(
-    "/{id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT
+    "/{id}",
+    response_model=None,
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_ELIMINAR},
 )
 def eliminar_tarea(id: IdTarea) -> None:
     """Elimina de forma definitiva la tarea indicada.
@@ -138,6 +206,6 @@ def eliminar_tarea(id: IdTarea) -> None:
     try:
         eliminada = storage.eliminar(id)
     except storage.ErrorGuardado as error:
-        raise error_al_guardar("No se ha podido eliminar la tarea") from error
+        raise error_al_guardar(NO_ELIMINADA) from error
     if not eliminada:
         raise error_no_encontrada()
