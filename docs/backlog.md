@@ -95,13 +95,14 @@ Como usuario, quiero que se rechacen los datos no válidos al crear una tarea pa
 - **HU-04-C1:** se aceptan las prioridades `baja`, `media`, `alta` y `bloqueante`; con cualquier otra, por ejemplo "urgente", la tarea se rechaza.
 - **HU-04-C2:** se aceptan los estados `pendiente`, `en progreso`, `en revisión` y `completada`; con cualquier otro, por ejemplo "cancelada", la tarea se rechaza.
 - **HU-04-C3:** se aceptan horas de esfuerzo decimales, como 1.5, y también 0; si son negativas, como -1, la tarea se rechaza.
-- **HU-04-C4:** si un dato no es del tipo esperado, por ejemplo "muchas" como horas de esfuerzo, la tarea se rechaza.
-- **HU-04-C5:** cuando una tarea se rechaza, la respuesta indica qué dato es incorrecto y la lista de tareas queda como estaba.
+- **HU-04-C4:** si un dato no es del tipo esperado, por ejemplo "muchas" o `true` como horas de esfuerzo, la tarea se rechaza. La única excepción son las horas escritas como texto (HU-04-C11).
+- **HU-04-C5:** cuando una tarea se rechaza, la respuesta indica cada dato incorrecto, sin repetir el valor recibido (P-10), y la lista de tareas queda como estaba.
 - **HU-04-C6:** si el título está vacío o formado solo por espacios, la tarea se rechaza.
-- **HU-04-C7:** si envío un identificador al crear, por ejemplo el 50, se ignora: la tarea se crea con el que le corresponde según el sistema.
+- **HU-04-C7:** si envío un identificador al crear, por ejemplo el 50, se ignora: la tarea se crea con el que le corresponde según el sistema. También se ignora, y no se guarda, cualquier dato que no sea de la tarea.
 - **HU-04-C8:** si un texto (título, descripción o persona asignada) contiene caracteres Unicode no válidos, por ejemplo `"\ud800"`, la tarea se rechaza y se indica qué dato es incorrecto.
 - **HU-04-C9:** si las horas de esfuerzo no son un número finito, por ejemplo `1e999`, la tarea se rechaza, igual que con horas negativas.
-- **HU-04-C10:** una petición con datos no válidos se rechaza siempre como no válida, nunca como un error interno, y con una respuesta legible, aunque tenga varios errores a la vez: por ejemplo, sin título y con la descripción `"\ud800"`.
+- **HU-04-C10:** una petición con datos no válidos se rechaza siempre como no válida, nunca como un error interno, y con una respuesta legible, aunque tenga varios errores a la vez: por ejemplo, sin título y con la descripción `"\ud800"`. Lo mismo ocurre si la petición entera está mal formada: JSON mal escrito, sin contenido o con una lista en lugar de una tarea.
+- **HU-04-C11:** las horas de esfuerzo también se aceptan como texto si representa un número decimal con punto: si envío `"2.5"`, se guardan y se devuelven como el número 2.5. Al texto se le aplican las mismas reglas que al número: con `"muchas"`, `""`, `"2,5"` (con coma), `"-1"`, `"NaN"` o `"1e999"`, la tarea se rechaza (P-11).
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato; las tareas válidas ya guardadas no se tocan
@@ -115,11 +116,11 @@ Como usuario, quiero que mis tareas sigan ahí cuando se reinicia la aplicación
 - **HU-05-C1:** si creo dos tareas y se reinicia la aplicación, las dos siguen en la lista con los mismos datos, incluidos los acentos.
 - **HU-05-C2:** si antes de reiniciar la última tarea creada era la 2, la siguiente que creo recibe el 3.
 - **HU-05-C3:** si todavía no existe el fichero de datos, la aplicación arranca con la lista vacía y permite crear tareas.
-- **HU-05-C4:** si el fichero de datos existe pero no se puede leer, por ejemplo porque está dañado, la aplicación no arranca, explica el motivo y deja el fichero como estaba.
-- **HU-05-C5:** si el fichero de datos se puede leer, pero alguna tarea tiene datos que se rechazarían al crearla (HU-04), por ejemplo unas horas de esfuerzo con valor `Infinity`, la aplicación no arranca, explica el motivo y deja el fichero como estaba. No se carga ninguna tarea, tampoco las válidas.
+- **HU-05-C4:** si el fichero de datos existe pero no se puede leer, porque está dañado o su contenido no tiene la forma esperada (por ejemplo, un identificador repetido), la aplicación no arranca, muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y deja el fichero como estaba.
+- **HU-05-C5:** si el fichero de datos se puede leer, pero alguna tarea tiene datos que se rechazarían al crearla (HU-04), por ejemplo unas horas de esfuerzo con valor `Infinity`, la aplicación no arranca, muestra el mismo mensaje que en HU-05-C4, con el dato incorrecto en el motivo, y deja el fichero como estaba. No se carga ninguna tarea, tampoco las válidas.
 
 **Choca con:** P-05, la limitación temporal de no cargar las tareas al arrancar. Esta historia la sustituye; el humano la aceptó el 2026-12-29 solo hasta que se haga HU-05
-**Datos ya guardados:** si todas las tareas que haya en el fichero al incorporar esta historia son válidas, se cargan sin perder datos; si alguna no lo es, se aplica HU-05-C5 y hay que corregir el fichero a mano. Las que se sobrescribieron antes por la limitación de P-05 no se pueden recuperar
+**Datos ya guardados:** si todas las tareas que haya en el fichero al incorporar esta historia son válidas, se cargan sin perder datos; si alguna no lo es, se aplica HU-05-C5 y hay que corregir el fichero a mano. Un fichero del sprint 01, que no guarda el último identificador asignado, se carga igual y se continúa a partir del mayor que haya (P-08). Las que se sobrescribieron antes por la limitación de P-05 no se pueden recuperar
 **Dudas:** ninguna
 
 Depende de HU-04: si no se rechazan antes los datos no válidos al crear, una tarea aceptada podría impedir el siguiente arranque. Pueden ir en el mismo sprint.
@@ -137,10 +138,10 @@ Como usuario, quiero modificar una tarea para mantener al día su estado, su res
 - **HU-06-C6:** si se reinicia la aplicación, la tarea conserva los datos modificados.
 - **HU-06-C7:** si al modificar no envío un dato opcional, vuelve a su valor por defecto: si la tarea tenía descripción y prioridad `alta` y envío solo el título, queda con descripción vacía y prioridad `media`.
 - **HU-06-C8:** si al modificar la tarea 1 envío otro identificador, por ejemplo el 50, se ignora: se modifica la tarea 1, que sigue siendo la 1.
-- **HU-06-C9:** si la modificación no se puede guardar, por ejemplo porque el disco está lleno, se me avisa del fallo y el cambio no se da por hecho: al consultar la tarea veo los datos que tenía antes, y todas las tareas guardadas siguen intactas en el fichero de datos.
+- **HU-06-C9:** si la modificación no se puede guardar, por ejemplo porque el disco está lleno, se me avisa con un error 500 y el mensaje "No se ha podido guardar la tarea" (P-09), y el cambio no se da por hecho: al consultar la tarea veo los datos que tenía antes, y todas las tareas guardadas siguen intactas en el fichero de datos.
 
 **Choca con:** nada
-**Datos ya guardados:** no cambia el formato; solo se sustituyen los datos de la tarea modificada
+**Datos ya guardados:** esta historia no cambia el formato (el cambio de P-08 viene de HU-07); solo se sustituyen los datos de la tarea modificada
 **Dudas:** ninguna
 
 Depende de HU-04 y HU-05.
@@ -155,10 +156,10 @@ Como usuario, quiero eliminar una tarea para que no aparezca trabajo que ya no h
 - **HU-07-C3:** si intento eliminar una tarea que no existe o que ya he eliminado, se me avisa de que no se ha encontrado.
 - **HU-07-C4:** el identificador de una tarea eliminada no se reutiliza: si elimino la 3, que era la última, la siguiente que creo recibe el 4.
 - **HU-07-C5:** lo anterior se cumple también si se reinicia la aplicación entre la eliminación y la nueva creación, y la tarea eliminada no reaparece.
-- **HU-07-C6:** si la eliminación no se puede guardar, por ejemplo porque el disco está lleno, se me avisa del fallo y la tarea no se da por eliminada: sigue apareciendo al consultar y al listar, y todas las tareas guardadas siguen intactas en el fichero de datos.
+- **HU-07-C6:** si la eliminación no se puede guardar, por ejemplo porque el disco está lleno, se me avisa con un error 500 y el mensaje "No se ha podido eliminar la tarea" (P-09), y la tarea no se da por eliminada: sigue apareciendo al consultar y al listar, y todas las tareas guardadas siguen intactas en el fichero de datos.
 
-**Choca con:** nada
-**Datos ya guardados:** las tareas guardadas antes de esta historia se siguen cargando; si no consta cuál fue el último identificador usado, se continúa a partir del mayor que haya
+**Choca con:** RN-03, que fijaba el formato del fichero de datos. La sustituye RN-06, que añade el último identificador asignado (P-08)
+**Datos ya guardados:** el fichero de datos incorpora un dato nuevo y opcional, `ultimo_id`, con el último identificador asignado (P-08). Las tareas guardadas antes de esta historia se siguen cargando; si ese dato falta o es menor que el mayor identificador que haya, se continúa a partir de este
 **Dudas:** ninguna
 
 Depende de HU-05.
