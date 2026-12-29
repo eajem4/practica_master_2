@@ -72,10 +72,13 @@ them again. The `product-owner` takes them to the stories and the `arquitecto` t
   specify before programming. **TDD:** the test is written before the code.
 - **Sprint 0** is the empty skeleton created by the `arquitectura-skill` skill: no stories, CAs or
   tests. After that, **nothing is regenerated**: work always builds on what is there.
-- Stories come from `docs/PA01_entregable1.md`: everything it asks for must be in the backlog. The spec **does
-  not get ahead**: it only grows with the stories of the current sprint.
+- Stories come from `docs/PA01_entregable1.md`: everything it asks for must be in the backlog. Those of the
+  subtasks extension come from `docs/propuesta-subtareas.md`. The spec **does not get ahead**: it only grows with the stories of the current sprint.
 - The rubric is covered across all the sprints. Whatever is still pending in the backlog is not a
   BLOQUEANTE, except in the sprint the human marks as the **last** one (`último sprint`).
+- **Size:** 1 to 3 stories per sprint is the usual. By decision of the human (2026-12-29), sprints 3, 4 and
+  5 are an exception: each one does a whole block of `docs/propuesta-subtareas.md`, with 5, 4 and 4
+  stories. Do not propose splitting them.
 - The human states the sprint number when launching each agent. If it is missing, the agent asks for
   it and stops.
 - **`Ajuste`:** a one-off change requested by the human that does not alter the API's behaviour. It has
@@ -95,6 +98,7 @@ them again. The `product-owner` takes them to the stories and the `arquitecto` t
 | `docs/sprints/sprint-NN.md` | Brief for the sprint: goal, chosen stories, tasks and closing |
 | `docs/spec.md` | **Single, cumulative** specification: it describes the whole API, not just the sprint |
 | `docs/PA01_entregable1.md` | Assignment and rubric: origin of the stories. Nobody modifies it |
+| `docs/propuesta-subtareas.md` | Subtasks extension approved by the human: origin of the stories of sprints 3 to 5. Only the human modifies it |
 
 ### Traceability
 
