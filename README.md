@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-API REST hecha con FastAPI para gestionar tareas de trabajo. En esta versión permite crear tareas, consultar una por su identificador y ver la lista completa. Modificar y eliminar tareas llegará en próximas versiones.
+API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, que se guardan en un fichero JSON.
 
 ## Requisitos
 
@@ -25,7 +25,7 @@ Ejecuta el comando desde la carpeta del proyecto, porque la ruta del fichero de 
 .venv/bin/python -m fastapi dev
 ```
 
-La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva, en http://127.0.0.1:8000/docs.
+La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva, en http://127.0.0.1:8000/docs. Desde esa página se pueden probar todas las rutas.
 
 ## Uso
 
@@ -34,18 +34,24 @@ La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva
 | `POST /tasks` | Crea una tarea | 201 con la tarea creada |
 | `GET /tasks/{id}` | Consulta una tarea | 200 con la tarea |
 | `GET /tasks` | Lista todas las tareas, por orden de `id` | 200 con la lista, vacía si no hay tareas |
+| `PUT /tasks/{id}` | Sustituye todos los datos de una tarea, salvo su `id` | 200 con la tarea modificada |
+| `DELETE /tasks/{id}` | Elimina una tarea de forma definitiva | 204 sin contenido |
+
+En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto. El `id` de una tarea eliminada no se vuelve a usar.
 
 ### Campos de una tarea
 
 | Campo | Descripción | Valor por defecto |
 |---|---|---|
 | `id` | Número entero que asigna el sistema | — |
-| `title` | Título breve, obligatorio | — |
+| `title` | Título breve, obligatorio; no puede estar en blanco | — |
 | `description` | Descripción | `""` |
 | `priority` | `baja`, `media`, `alta` o `bloqueante` | `"media"` |
-| `effort_hours` | Horas estimadas, admite decimales | `0` |
+| `effort_hours` | Horas estimadas: 0 o más, admite decimales | `0` |
 | `status` | `pendiente`, `en progreso`, `en revisión` o `completada` | `"pendiente"` |
 | `assigned_to` | Persona asignada | `null` |
+
+`effort_hours` también se puede enviar como texto con punto decimal, por ejemplo `"2.5"`; se guarda como número. Los campos desconocidos se ignoran.
 
 ### Ejemplo
 
@@ -73,23 +79,45 @@ Respuesta:
 
 | Código | Cuándo |
 |---|---|
+| 400 | El cuerpo de la petición no está en UTF-8 |
 | 404 | No existe ninguna tarea con ese `id` |
-| 422 | Falta `title` o el `id` de la ruta no es un número entero |
-| 500 | La tarea no se ha podido guardar; las tareas anteriores no cambian |
+| 422 | Falta `title`, algún dato no es válido o el `id` de la ruta no es un número entero |
+| 500 | El cambio no se ha podido guardar; las tareas quedan como estaban |
 
-## Limitaciones de esta versión
+Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{"title": "Revisar contrato", "priority": "urgente"}`:
 
-- **Las tareas no se recuperan al reiniciar.** Se guardan en `db/tareas.json`, pero la aplicación no lee ese fichero al arrancar. La primera tarea que se crea tras un reinicio sustituye a las anteriores, y los `id` vuelven a empezar en 1. También ocurre cuando `fastapi dev` se recarga al cambiar el código.
-- **No se validan todos los datos.** Todavía se aceptan, por ejemplo, prioridades o estados que no están en la tabla, horas negativas y títulos en blanco.
+```json
+{
+  "detail": [
+    {
+      "type": "literal_error",
+      "loc": ["body", "priority"],
+      "msg": "Input should be 'baja', 'media', 'alta' or 'bloqueante'"
+    }
+  ]
+}
+```
+
+## Fichero de datos
+
+Las tareas se guardan en `db/tareas.json` con cada cambio y se cargan al arrancar la aplicación, así que se conservan al reiniciarla. Si el fichero no existe, la aplicación arranca sin tareas y lo crea al guardar la primera.
+
+Si el fichero está dañado o contiene datos no válidos, la aplicación no arranca, para no perder las tareas, y deja el fichero como estaba. El motivo aparece en la consola, al final del error:
+
+```text
+No se ha podido cargar db/tareas.json: tareas.0.priority: Input should be 'baja', 'media', 'alta' or 'bloqueante'
+```
+
+Las tareas se cuentan desde 0: `tareas.0` es la primera del fichero. Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repite el comando. Si prefieres empezar sin tareas, mueve el fichero a otra carpeta.
 
 ## Estructura del proyecto
 
 | Ruta | Contenido |
 |---|---|
-| `app/main.py` | Punto de entrada: crea la aplicación y registra las rutas |
-| `app/models.py` | Modelos Pydantic de la tarea |
+| `app/main.py` | Punto de entrada: crea la aplicación, registra las rutas y carga las tareas al arrancar |
+| `app/models.py` | Modelos Pydantic de la tarea y sus validaciones |
 | `app/routers/tareas.py` | Endpoints de `/tasks` |
-| `app/storage.py` | Tareas en memoria y guardado en JSON |
+| `app/storage.py` | Tareas en memoria, carga y guardado en JSON |
 | `db/tareas.json` | Fichero de datos |
 | `tests/` | Pruebas con pytest |
 | `docs/` | Enunciado, historias, sprints y especificación |
