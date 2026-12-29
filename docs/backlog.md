@@ -48,14 +48,14 @@ Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
 Como usuario, quiero crear una tarea para no olvidar un trabajo pendiente.
 
 **Criterios**
-- **HU-01-C1:** si envío solo el título "Preparar informe", la tarea queda guardada con ese título, descripción vacía, prioridad `media`, 0 horas de esfuerzo, estado `pendiente` y sin persona asignada.
+- **HU-01-C1:** si envío solo el título "Preparar informe", la tarea queda guardada con ese título, descripción vacía, prioridad `media`, 0 horas de esfuerzo, estado `pendiente` y sin persona asignada, que se muestra como `assigned_to` igual a `null` (P-01).
 - **HU-01-C2:** si envío todos los datos (por ejemplo, prioridad `alta`, 2.5 horas, estado `en progreso` y asignada a "Ana"), la tarea se guarda con esos valores.
 - **HU-01-C3:** la respuesta confirma la creación y muestra la tarea completa, con el identificador que le ha dado el sistema.
 - **HU-01-C4:** los identificadores son números enteros que aumentan de uno en uno: si creo dos tareas seguidas y la primera recibe el 1, la segunda recibe el 2.
 - **HU-01-C5:** si no envío el título, la tarea se rechaza y no se guarda nada.
 
 **Choca con:** nada
-**Datos ya guardados:** no afecta; el fichero de datos está vacío
+**Datos ya guardados:** el fichero de datos parte vacío. Limitación temporal aceptada por el humano hasta HU-05 (P-05): al arrancar no se cargan las tareas guardadas, la primera que se crea sobrescribe el fichero, por lo que se pierden las anteriores, y los identificadores vuelven a empezar en 1
 **Dudas:** ninguna
 
 ### HU-02 — Consultar una tarea
@@ -65,7 +65,7 @@ Como usuario, quiero consultar una tarea por su identificador para ver todos sus
 **Criterios**
 - **HU-02-C1:** si acabo de crear una tarea y la consulto por su identificador, veo los mismos datos que se guardaron.
 - **HU-02-C2:** si hay varias tareas, veo solo la del identificador que he pedido.
-- **HU-02-C3:** si pido un identificador que no existe, por ejemplo el 999, se me avisa de que la tarea no se ha encontrado.
+- **HU-02-C3:** si pido un identificador que no existe, por ejemplo el 999, se me avisa con el mensaje "Tarea no encontrada" (P-02).
 - **HU-02-C4:** si el identificador no es un número entero, por ejemplo "abc", la petición se rechaza por no ser válida.
 
 **Choca con:** nada
@@ -77,7 +77,7 @@ Como usuario, quiero consultar una tarea por su identificador para ver todos sus
 Como usuario, quiero ver todas las tareas para saber qué trabajo hay y en qué estado está.
 
 **Criterios**
-- **HU-03-C1:** si he creado tres tareas, la lista muestra las tres, cada una con todos sus datos.
+- **HU-03-C1:** si he creado tres tareas, la lista muestra las tres, cada una con todos sus datos y en orden creciente de identificador, que es el de creación (P-03).
 - **HU-03-C2:** si no hay ninguna tarea, recibo una lista vacía, no un error.
 
 No tiene caso de rechazo: el usuario no envía ningún dato.
@@ -113,8 +113,8 @@ Como usuario, quiero que mis tareas sigan ahí cuando se reinicia la aplicación
 - **HU-05-C3:** si todavía no existe el fichero de datos, la aplicación arranca con la lista vacía y permite crear tareas.
 - **HU-05-C4:** si el fichero de datos existe pero no se puede leer, por ejemplo porque está dañado, la aplicación no arranca, explica el motivo y deja el fichero como estaba.
 
-**Choca con:** nada
-**Datos ya guardados:** las tareas guardadas antes de esta historia se siguen cargando sin perder datos
+**Choca con:** P-05, la limitación temporal de no cargar las tareas al arrancar. Esta historia la sustituye; el humano la aceptó el 2026-12-29 solo hasta que se haga HU-05
+**Datos ya guardados:** las tareas que haya en el fichero al incorporar esta historia se cargan sin perder datos. Las que se sobrescribieron antes por la limitación de P-05 no se pueden recuperar
 **Dudas:** ninguna
 
 ### HU-06 — Modificar una tarea
