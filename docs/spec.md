@@ -1,6 +1,6 @@
 # SPEC — Gestor de tareas
 
-**Versión:** 3.0
+**Versión:** 3.1
 **Estado:** Borrador (sprint 03)
 **Última actualización:** 2026-12-29
 
@@ -335,6 +335,10 @@ esquema del que sale esa página:
     relaciones forman un ciclo o si alguna tarea está por debajo del nivel 10
     (P-19). No se carga ninguna tarea, el error explica el motivo (P-12) y el
     fichero queda como estaba.
+  - Si las relaciones tienen varios de estos problemas, se avisa del primero en
+    este orden: padre inexistente, ciclo y máximo de niveles. En un ciclo, el
+    motivo señala una tarea que está dentro de él, no una que solo cuelga de él
+    (P-19).
 - **RN-14:** eliminar borra la tarea de forma definitiva, pero solo si no tiene
   subtareas: si las tiene, la petición se rechaza con 409 y no se borra nada. Con
   `cascade=true` se borran la tarea y todas sus descendientes, de cualquier
@@ -492,6 +496,10 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-142 | Arranque · RN-13 · RN-16 · HU-13-C5 | el fichero de datos contiene una cadena de 10 niveles; arranco la aplicación | pido `GET /tasks` | recibo 200 y las diez tareas, cada una con el `parent_id` del fichero |
 | CA-143 | Arranque · RN-13 · HU-13-C1 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 2}, {"id": 2, "title": "B"}]}`; arranco la aplicación | pido `GET /tasks` | recibo 200 y las tareas 1 y 2, en ese orden, con `parent_id` igual a 2 y a `null` |
 | CA-144 | Arranque · RN-13 · P-12 · HU-05-C5 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A"}, {"id": 2, "title": "B", "parent_id": V}]}`, con V = `"1"`, `0` y `true`, uno cada vez | arranco la aplicación | en cada caso el arranque falla con el mensaje de P-12, que nombra `parent_id` en el motivo |
+| CA-201 | Arranque · RN-13 · P-12 · P-19 · HU-13-C4 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 2}, {"id": 2, "title": "B", "parent_id": 3}, {"id": 3, "title": "C", "parent_id": 2}]}` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea <id> forma parte de un ciclo`, con `<id>` igual a 2 o a 3 |
+| CA-203 | Arranque · RN-13 · P-12 · P-19 · HU-13-C6 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "parent_id": 2}, {"id": 2, "title": "B", "parent_id": 1}, {"id": 3, "title": "C", "parent_id": 999}]}` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea 3 tiene un padre que no existe`, no el del ciclo |
+| CA-204 | Arranque · RN-13 · P-12 · P-19 · HU-13-C6 | el fichero de datos contiene una cadena de 11 niveles y, después, la tarea 12, con `parent_id=999` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea 12 tiene un padre que no existe`, no el del máximo de niveles |
+| CA-205 | Arranque · RN-13 · P-12 · P-19 · HU-13-C6 | el fichero de datos contiene una cadena de 11 niveles y, después, las tareas 12, con `parent_id=13`, y 13, con `parent_id=12` | arranco la aplicación | el arranque falla con el mensaje de P-12 y el motivo `parent_id: la tarea <id> forma parte de un ciclo`, con `<id>` igual a 12 o a 13, no el del máximo de niveles |
 
 ### Modificación
 
@@ -520,7 +528,7 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-145 | `PUT /tasks/{id}` · RN-15 · HU-12-C1 | existen las tareas 1 y 2, y la 3 es subtarea de la 1 | muevo la tarea 3 a 2 | recibo 200 con `id=3`, `title="T"` y `parent_id=2` |
 | CA-146 | `PUT /tasks/{id}` · RN-15 · HU-12-C1 · HU-12-C2 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y la 4, de la 3; he movido la 3 a 2 | pido `GET /tasks` | recibo 200 y las cuatro tareas: la 3, con `parent_id=2`, y la 1, la 2 y la 4, iguales, campo a campo, a las respuestas que recibí al crearlas |
 | CA-147 | `PUT /tasks/{id}` · RN-12 · RN-13 · HU-12-C1 · HU-13-C1 | existen las tareas 1 y 2, y la 3 es subtarea de la 1; he movido la 3 a 2 y se reinicia la aplicación | pido `GET /tasks/3` | recibo 200 con `parent_id=2` |
-| CA-148 | `PUT /tasks/{id}` · RN-09 · HU-12-C3 | la tarea 2 es subtarea de la 1 | envío `{"title": "B"}` a `PUT /tasks/2` | recibo 200 con `parent_id=null` |
+| CA-148 | `PUT /tasks/{id}` · RN-09 · HU-12-C3 | la tarea 2 es subtarea de la 1, también al empezar cada caso | envío a `PUT /tasks/2`, uno cada vez: `{"title": "B"}` y `{"title": "B", "parent_id": null}` | en cada caso recibo 200 con `parent_id=null` |
 | CA-149 | `PUT /tasks/{id}` · RN-09 · RN-15 · HU-12-C1 | la tarea 2 es subtarea de la 1 | envío `{"title": "Nuevo", "parent_id": 1}` a `PUT /tasks/2` | recibo 200 con `title="Nuevo"` y `parent_id=1` |
 | CA-150 | `PUT /tasks/{id}` · RN-15 · P-13 · HU-12-C4 | existe solo la tarea 1 | muevo la tarea 1 a 999 | recibo el error de padre inexistente |
 | CA-151 | `PUT /tasks/{id}` · RN-17 · P-16 · HU-12-C5 | una cadena de 3 niveles | muevo la tarea 1, una vez cada uno, a 1, a 2 y a 3 | en cada caso recibo 409 con `{"detail": "Una tarea no puede colgar de sí misma ni de sus descendientes"}` |
@@ -533,9 +541,11 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-158 | `PUT /tasks/{id}` · RN-15 · P-13 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 998 y a 999, uno cada vez | en cada caso recibo el error de padre inexistente, no 404 |
 | CA-159 | `PUT /tasks/{id}` · RN-04 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 998 | recibo 422 y el fichero no cambia |
 | CA-160 | `PUT /tasks/{id}` · P-02 · HU-06-C4 · HU-12-C7 | existe solo la tarea 1 | muevo la tarea 999 a 1 | recibo 404 con `{"detail": "Tarea no encontrada"}` |
-| CA-161 | `PUT /tasks/{id}` · RN-07 · HU-06-C5 · HU-12-C4 | existen las tareas 1 y 2 | envío `{"title": "B", "parent_id": "1"}` a `PUT /tasks/2` | recibo 422 con un error en `parent_id` |
+| CA-161 | `PUT /tasks/{id}` · RN-07 · HU-06-C5 · HU-12-C4 | existen las tareas 1 y 2 | envío `{"title": "B", "parent_id": V}` a `PUT /tasks/2`, con V = `"1"`, `1.0` y `true` | en cada caso recibo 422 con un error en `parent_id` |
 | CA-162 | `PUT /tasks/{id}` · RN-07 · RN-15 · P-17 · HU-12-C4 | existe la tarea 1 | envío `{"title": "B", "priority": "urgente", "parent_id": 999}` a `PUT /tasks/1` | recibo 422 con un error en `priority` y ninguno en `parent_id` |
 | CA-163 | `PUT /tasks/{id}` · RN-11 · HU-06-C9 · HU-12-C1 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y ha fallado el guardado al mover la 3 a 2, con respuesta 500 | pido `GET /tasks/3` | recibo 200 con `parent_id=1` |
+| CA-200 | `PUT /tasks/{id}` · RN-16 · P-02 · HU-12-C7 | una cadena de 10 niveles | muevo la tarea 999 a 10 | recibo 404 con `{"detail": "Tarea no encontrada"}`, no 409 |
+| CA-202 | `PUT /tasks/{id}` · RN-16 · P-15 · HU-12-C6 | una cadena de 8 niveles; la tarea 9, principal; la 10, la 11 y la 12, subtareas de la 9; y la 13, subtarea de la 11 | muevo la tarea 9 a 8 | recibo 409 con `{"detail": "Se supera el máximo de 10 niveles"}`, porque la 13 quedaría en el nivel 11 |
 
 ### Eliminación
 
@@ -566,7 +576,7 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-171 | `DELETE /tasks/{id}` · RN-14 · HU-15-C2 | el árbol de ejemplo y he pedido `DELETE /tasks/2?cascade=true` | pido `GET /tasks` | recibo 200 y un array con exactamente las tareas 1, 3 y 5, sin cambios |
 | CA-172 | `DELETE /tasks/{id}` · RN-12 · RN-14 · HU-15-C1 | el árbol de ejemplo, he pedido `DELETE /tasks/1?cascade=true` y se reinicia la aplicación | pido `GET /tasks` | recibo 200 y un array solo con la tarea 5, sin cambios |
 | CA-173 | `DELETE /tasks/{id}` · RN-14 · HU-15-C1 | existe solo la tarea 1 | pido `DELETE /tasks/1?cascade=true` | recibo 204, sin cuerpo |
-| CA-174 | `DELETE /tasks/{id}` · RN-14 · P-14 · HU-15-C3 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=false` | recibo 409 con `{"detail": "La tarea tiene subtareas"}` |
+| CA-174 | `DELETE /tasks/{id}` · RN-14 · P-14 · P-18 · HU-15-C3 · HU-15-C7 | la tarea 2 es subtarea de la 1, también al empezar cada caso | pido `DELETE /tasks/1?cascade=V`, con V = `false`, `0`, `no`, `n`, `off`, `f` y `FALSE` | en cada caso recibo 409 con `{"detail": "La tarea tiene subtareas"}` |
 | CA-175 | `DELETE /tasks/{id}` · P-02 · HU-15-C4 | el árbol de ejemplo | pido `DELETE /tasks/999?cascade=true` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
 | CA-176 | `DELETE /tasks/{id}` · RN-04 · HU-15-C4 | el árbol de ejemplo | pido `DELETE /tasks/999?cascade=true` | recibo 404 y el fichero no cambia |
 | CA-177 | `DELETE /tasks/{id}` · RN-11 · P-09 · HU-15-C5 | el árbol de ejemplo y el guardado falla | pido `DELETE /tasks/1?cascade=true` | recibo 500 con `{"detail": "No se ha podido eliminar la tarea"}` |
@@ -577,7 +587,7 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-182 | `DELETE /tasks/{id}` · P-10 · P-18 · HU-15-C7 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=V`, con V = `abc` y vacío | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y `loc=["query", "cascade"]` |
 | CA-183 | `DELETE /tasks/{id}` · RN-04 · HU-15-C7 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=abc` | recibo 422 y el fichero no cambia |
 | CA-184 | `DELETE /tasks/{id}` · HU-15-C4 · HU-15-C7 | existe solo la tarea 1 | pido `DELETE /tasks/999?cascade=abc` | recibo 422, no 404 |
-| CA-185 | `DELETE /tasks/{id}` · RN-14 · P-18 · HU-15-C1 | la tarea 2 es subtarea de la 1 | pido `DELETE /tasks/1?cascade=1` | recibo 204, sin cuerpo |
+| CA-185 | `DELETE /tasks/{id}` · RN-14 · P-18 · HU-15-C1 · HU-15-C7 | la tarea 2 es subtarea de la 1, también al empezar cada caso | pido `DELETE /tasks/1?cascade=V`, con V = `1`, `yes`, `y`, `on`, `t` y `TRUE` | en cada caso recibo 204, sin cuerpo |
 
 ### Documentación y entrega (comprobación manual)
 
@@ -700,10 +710,10 @@ Todos piden `GET /openapi.json`, como indica la sección 5.9.
 
 ## 9. Preguntas abiertas
 
-Están abiertas P-13 a P-19, del sprint 3, cada una con su supuesto; el humano las
-decide al revisar la spec. Las demás están decididas. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
+No hay preguntas abiertas. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
 al aprobar HU-05 y el sprint 2. P-08 a P-12 se decidieron el 2026-12-29 en la
-sesión principal, por delegación expresa del humano.
+sesión principal, por delegación expresa del humano. P-13 a P-19, del sprint 3,
+las decidió el humano el 2026-12-29.
 
 - [x] **P-01:** ¿cómo se representa una tarea sin asignar? *Decisión:*
   `assigned_to` es `null`. Afecta a CA-01 y CA-02.
@@ -748,33 +758,36 @@ sesión principal, por delegación expresa del humano.
 - [x] **P-12:** ¿con qué texto se explica que no se ha podido cargar el fichero?
   *Decisión:* `No se ha podido cargar <ruta>: <motivo>`, que se ve en la consola
   al arrancar. Afecta a CA-41, CA-43, CA-44, CA-46 y CA-106 a CA-110.
-- [ ] **P-13:** ¿con qué texto se avisa de que el padre no existe? *Supuesto:* 422
+- [x] **P-13:** ¿con qué texto se avisa de que el padre no existe? *Decisión:* 422
   con el formato de la sección 5.6, `type` igual a `value_error`, `loc` igual a
   `["body", "parent_id"]` y `msg` igual a `La tarea padre no existe`. Afecta a
   CA-125, CA-128, CA-150 y CA-158.
-- [ ] **P-14:** ¿con qué texto se rechaza eliminar una tarea con subtareas?
-  *Supuesto:* 409 con `{"detail": "La tarea tiene subtareas"}`. Afecta a CA-164,
+- [x] **P-14:** ¿con qué texto se rechaza eliminar una tarea con subtareas?
+  *Decisión:* 409 con `{"detail": "La tarea tiene subtareas"}`. Afecta a CA-164,
   CA-174 y CA-197.
-- [ ] **P-15:** ¿con qué texto se avisa de que se pasa del nivel 10? *Supuesto:*
+- [x] **P-15:** ¿con qué texto se avisa de que se pasa del nivel 10? *Decisión:*
   409 con `{"detail": "Se supera el máximo de 10 niveles"}`, igual al crear y al
-  mover. Afecta a CA-130, CA-152, CA-153 y CA-197.
-- [ ] **P-16:** ¿con qué texto se avisa de un ciclo? *Supuesto:* 409 con
+  mover. Afecta a CA-130, CA-152, CA-153, CA-197 y CA-202.
+- [x] **P-16:** ¿con qué texto se avisa de un ciclo? *Decisión:* 409 con
   `{"detail": "Una tarea no puede colgar de sí misma ni de sus descendientes"}`.
   Afecta a CA-151, CA-155 y CA-197.
-- [ ] **P-17:** si el padre no existe y además hay otros datos no válidos, ¿se
-  avisa de todo a la vez? *Supuesto:* no; el 422 señala solo los otros datos, y
+- [x] **P-17:** si el padre no existe y además hay otros datos no válidos, ¿se
+  avisa de todo a la vez? *Decisión:* no; el 422 señala solo los otros datos, y
   el padre se comprueba cuando estos son correctos. Afecta a CA-134 y CA-162.
-- [ ] **P-18:** ¿qué valores admite `cascade`, además de `true` y `false`?
-  *Supuesto:* los que FastAPI admite como booleano, sin distinguir mayúsculas:
+- [x] **P-18:** ¿qué valores admite `cascade`, además de `true` y `false`?
+  *Decisión:* los que FastAPI admite como booleano, sin distinguir mayúsculas:
   `1`, `yes`, `y`, `on` y `t` equivalen a `true`, y `0`, `no`, `n`, `off` y `f`,
-  a `false`. Cualquier otro valor, también vacío, da 422. Afecta a CA-182, CA-185
-  y CA-199.
-- [ ] **P-19:** ¿con qué motivo se explica que las relaciones del fichero no son
-  válidas? *Supuesto:* uno de estos, detrás del texto de P-12:
+  a `false`. Cualquier otro valor, también vacío, da 422. Afecta a CA-174, CA-182,
+  CA-185 y CA-199.
+- [x] **P-19:** ¿con qué motivo se explica que las relaciones del fichero no son
+  válidas? *Decisión:* uno de estos, detrás del texto de P-12:
   `parent_id: la tarea <id> tiene un padre que no existe`,
   `parent_id: la tarea <id> forma parte de un ciclo` o
   `parent_id: la tarea <id> supera el máximo de 10 niveles`. Si hay varias tareas
-  afectadas, basta con señalar una. Afecta a CA-137 a CA-140.
+  afectadas, basta con señalar una; en un ciclo, una que esté dentro de él, no una
+  que solo cuelgue de él. Si hay varios de estos problemas, se avisa del primero
+  en este orden: padre inexistente, ciclo y máximo de niveles. Afecta a CA-137 a
+  CA-140, CA-201 y CA-203 a CA-205.
 
 ## 10. Historial de cambios
 
@@ -790,3 +803,4 @@ sesión principal, por delegación expresa del humano.
 | 2.2 | 2026-12-29 | Sprint 02, correcciones tras el `criticator`: reparto de la comprobación manual y generación del .zip, cuerpos no válidos enteros (422) o que no están en UTF-8 (400), campos desconocidos, textos sin recortar, orden al cargar y redacción de RN-02. Se amplían CA-27, CA-33, CA-41, CA-44, CA-47 y CA-48, que siguen siendo Nuevos en el sprint | Nuevos: CA-89 (HU-07), CA-90 (HU-04), CA-91 y CA-92 (HU-06) y CA-93 (HU-07). Modificados: ninguno. Eliminados: ninguno |
 | 2.3 | 2026-12-29 | Sprint 02, cobertura de reglas que no tenían CA, a petición del `tester`. No cambia ninguna regla ni el contrato. La sección 8 precisa cómo provocar el fallo de guardado sin fichero y cómo probar la importación | Nuevos: CA-94…CA-102 (HU-04; CA-97, HU-01), CA-103 (HU-02), CA-104 (HU-01), CA-105…CA-112 (HU-05), CA-113 (HU-07), CA-114…CA-116 (HU-05), CA-117…CA-119 (HU-06) y CA-120 (HU-07). Modificados: ninguno. Eliminados: ninguno |
 | 3.0 | 2026-12-29 | Sprint 03: subtareas (HU-11 a HU-15). `Task` añade `parent_id`, también en el fichero de datos. RN-06 sustituida por RN-12, RN-08 por RN-13 y RN-10 por RN-14. RN-15 a RN-17 nuevas. Rutas nuevas `/tasks/{id}/subtasks` y `/tasks/{id}/ancestors`, `cascade` al eliminar y contenido de `/docs` (sección 5.9). P-13 a P-19 abiertas | Nuevos: CA-121…CA-134 y CA-186 (HU-11), CA-135…CA-144 (HU-13), CA-145…CA-163 (HU-12), CA-164…CA-168 (HU-11; CA-164…CA-166, también HU-15), CA-169…CA-185 (HU-15), CA-187…CA-194 (HU-14), CA-195 (HU-11, HU-12 y HU-14), CA-196 y CA-198 (HU-11), CA-197 (HU-11 y HU-12) y CA-199 (HU-15). Modificados: CA-01, CA-02, CA-03, CA-04, CA-07, CA-09, CA-10, CA-15, CA-50, CA-51, CA-52, CA-53, CA-58, CA-59, CA-60 y CA-96 (HU-11), CA-48, CA-112, CA-114 y CA-115 (HU-13), todos por `parent_id`. Eliminados: ninguno |
+| 3.1 | 2026-12-29 | Sprint 03, correcciones tras el `criticator` (HU-12, HU-13 y HU-15): P-13 a P-19 decididas; RN-13 y P-19 precisan qué tarea se señala en un ciclo y el orden de los motivos. Se amplían CA-148 y CA-161 (HU-12) y CA-174 y CA-185 (HU-15), que siguen siendo Nuevos en el sprint | Nuevos: CA-200 y CA-202 (HU-12), CA-201 y CA-203…CA-205 (HU-13). Modificados: ninguno. Eliminados: ninguno |

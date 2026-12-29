@@ -289,11 +289,11 @@ Como usuario, quiero que las relaciones entre mis tareas se conserven al reinici
 - **HU-13-C3:** si alguna tarea del fichero tiene un padre que no existe, la aplicación no arranca.
 - **HU-13-C4:** si las relaciones del fichero forman un ciclo, por ejemplo la 1 dentro de la 2 y la 2 dentro de la 1, la aplicación no arranca.
 - **HU-13-C5:** si alguna tarea del fichero está por debajo del nivel 10, la aplicación no arranca.
-- **HU-13-C6:** en los casos C3 a C5 se muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y el fichero queda como estaba. El motivo es, en cada caso (P-19): `parent_id: la tarea <id> tiene un padre que no existe`, `parent_id: la tarea <id> forma parte de un ciclo` o `parent_id: la tarea <id> supera el máximo de 10 niveles`. Si hay varias tareas afectadas, basta con señalar una. Si `parent_id` tiene un valor que no se admite (HU-11-C3), se aplica HU-05-C5 y el motivo nombra `parent_id`.
+- **HU-13-C6:** en los casos C3 a C5 se muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y el fichero queda como estaba. El motivo es, en cada caso (P-19): `parent_id: la tarea <id> tiene un padre que no existe`, `parent_id: la tarea <id> forma parte de un ciclo` o `parent_id: la tarea <id> supera el máximo de 10 niveles`. Si hay varias tareas afectadas, basta con señalar una. En un ciclo se señala una tarea que está dentro de él, no una que solo cuelga de él: si la 1 cuelga de la 2, y la 2 y la 3 forman un ciclo, se señala la 2 o la 3, nunca la 1. Si el fichero tiene varios de estos problemas, se avisa del primero en este orden: padre inexistente, ciclo y demasiados niveles. Si `parent_id` tiene un valor que no se admite (HU-11-C3), se aplica HU-05-C5 y el motivo nombra `parent_id`.
 
 **Choca con:** RN-08, que enumera los motivos por los que la aplicación no arranca; se añaden tres. El humano aprobó el 2026-12-29 sustituirla por una versión ampliada con los tres motivos nuevos
 **Datos ya guardados:** los ficheros actuales se siguen cargando. Un fichero editado a mano con relaciones no válidas hay que corregirlo a mano
-**Dudas:** ninguna; el humano decidió los motivos de C6 el 2026-12-29
+**Dudas:** ninguna; el humano decidió el 2026-12-29 los motivos de C6, qué tarea se señala en un ciclo y el orden de los avisos
 
 Depende de HU-11.
 

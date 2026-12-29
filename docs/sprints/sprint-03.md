@@ -68,26 +68,26 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 
 - **Qué:** comprobar al modificar que el padre existe (RN-15), que no se forma un ciclo (RN-17) y que ni la tarea ni sus descendientes pasan del nivel 10 (RN-16), en el orden de la sección 5.4 y dentro del mismo cerrojo que el guardado.
 - **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
-- **Criterios:** CA-145, CA-146, CA-147, CA-148, CA-149, CA-150, CA-151, CA-152, CA-153, CA-154, CA-155, CA-156, CA-157, CA-158, CA-159, CA-160, CA-161, CA-162, CA-163
-- **Hecho cuando:** pasan los tests de CA-145 a CA-163, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
+- **Criterios:** CA-145, CA-146, CA-147, CA-148, CA-149, CA-150, CA-151, CA-152, CA-153, CA-154, CA-155, CA-156, CA-157, CA-158, CA-159, CA-160, CA-161, CA-162, CA-163, CA-200, CA-202
+- **Hecho cuando:** pasan los tests de CA-145 a CA-163, CA-200 y CA-202, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
 
 ### S3-T04 — Comprobar la jerarquía al arrancar
 
-- **Qué:** no arrancar si el fichero de datos tiene un padre que no existe, un ciclo o más de 10 niveles, con los motivos de P-19 (RN-13).
+- **Qué:** no arrancar si el fichero de datos tiene un padre que no existe, un ciclo o más de 10 niveles, con los motivos de P-19 y en su orden (RN-13).
 - **Ficheros:** `app/storage.py` (se modifica)
-- **Criterios:** CA-135, CA-136, CA-137, CA-138, CA-139, CA-140, CA-141, CA-142, CA-143, CA-144
-- **Hecho cuando:** pasan los tests de CA-135 a CA-144, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
+- **Criterios:** CA-135, CA-136, CA-137, CA-138, CA-139, CA-140, CA-141, CA-142, CA-143, CA-144, CA-201, CA-203, CA-204, CA-205
+- **Hecho cuando:** pasan los tests de CA-135 a CA-144, CA-201 y CA-203 a CA-205, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
 
 ### S3-T05 — Ver las subtareas y la ruta
 
-- **Qué:** añadir `GET /tasks/{id}/subtasks` y `GET /tasks/{id}/ancestors` (secciones 5.7 y 5.8).
+- **Qué:** añadir `GET /tasks/{id}/subtasks` y `GET /tasks/{id}/ancestors` (secciones 5.7 y 5.8). Las subtareas y la ruta se calculan dentro del cerrojo o sobre una copia.
 - **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
 - **Criterios:** CA-187, CA-188, CA-189, CA-190, CA-191, CA-192, CA-193, CA-194
 - **Hecho cuando:** pasan los tests de CA-187 a CA-194, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
 
 ### S3-T06 — Eliminar en cascada
 
-- **Qué:** añadir `cascade` a `DELETE /tasks/{id}` y borrar la tarea y todas sus descendientes con un solo guardado, o ninguna si falla (RN-14, RN-11).
+- **Qué:** añadir `cascade` a `DELETE /tasks/{id}` y borrar la tarea y todas sus descendientes con un solo guardado, o ninguna si falla (RN-14, RN-11). La comprobación, el guardado y el cambio en memoria van dentro del cerrojo, y el listado nunca ve la cascada a medias.
 - **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
 - **Criterios:** CA-169, CA-170, CA-171, CA-172, CA-173, CA-174, CA-175, CA-176, CA-177, CA-178, CA-179, CA-180, CA-181, CA-182, CA-183, CA-184, CA-185, CA-199
 - **Hecho cuando:** pasan los tests de CA-169 a CA-185 y CA-199, y los de las tareas anteriores y los sprints 1 y 2 siguen en verde.
@@ -176,7 +176,7 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 | CA-171 | Nuevo | HU-15-C2 | S3-T06 |
 | CA-172 | Nuevo | HU-15-C1 | S3-T06 |
 | CA-173 | Nuevo | HU-15-C1 | S3-T06 |
-| CA-174 | Nuevo | HU-15-C3 | S3-T06 |
+| CA-174 | Nuevo | HU-15-C3, HU-15-C7 | S3-T06 |
 | CA-175 | Nuevo | HU-15-C4 | S3-T06 |
 | CA-176 | Nuevo | HU-15-C4 | S3-T06 |
 | CA-177 | Nuevo | HU-15-C5 | S3-T06 |
@@ -187,7 +187,7 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 | CA-182 | Nuevo | HU-15-C7 | S3-T06 |
 | CA-183 | Nuevo | HU-15-C7 | S3-T06 |
 | CA-184 | Nuevo | HU-15-C4, HU-15-C7 | S3-T06 |
-| CA-185 | Nuevo | HU-15-C1 | S3-T06 |
+| CA-185 | Nuevo | HU-15-C1, HU-15-C7 | S3-T06 |
 | CA-186 | Nuevo | HU-11-C6 | S3-T01 |
 | CA-187 | Nuevo | HU-14-C1 | S3-T05 |
 | CA-188 | Nuevo | HU-14-C1 | S3-T05 |
@@ -202,6 +202,12 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 | CA-197 | Nuevo | HU-11-C4, HU-11-C5, HU-12-C5, HU-12-C6 | S3-T07 |
 | CA-198 | Nuevo | HU-11-C2 | S3-T01 |
 | CA-199 | Nuevo | HU-15-C1 | S3-T06 |
+| CA-200 | Nuevo | HU-12-C7 | S3-T03 |
+| CA-201 | Nuevo | HU-13-C4, HU-13-C6 | S3-T04 |
+| CA-202 | Nuevo | HU-12-C6 | S3-T03 |
+| CA-203 | Nuevo | HU-13-C6 | S3-T04 |
+| CA-204 | Nuevo | HU-13-C6 | S3-T04 |
+| CA-205 | Nuevo | HU-13-C6 | S3-T04 |
 
 ## Cierre
 
