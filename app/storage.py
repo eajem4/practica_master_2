@@ -36,6 +36,10 @@ class ErrorNiveles(Exception):
     pass
 
 
+class ErrorCiclo(Exception):
+    pass
+
+
 class ErrorSubtareas(Exception):
     pass
 
@@ -159,12 +163,21 @@ def guardar(lista: list[Task], ultimo_id: int) -> None:
         raise ErrorGuardado from error
 
 
-def calcular_nivel(id):
-    nivel = 0
+def calcular_linea(id):
+    linea = []
     while id is not None:
-        nivel += 1
+        linea.append(id)
         id = tareas[id].parent_id
-    return nivel
+    return linea
+
+
+def calcular_altura(id):
+    altura = 0
+    nivel = {id}
+    while nivel:
+        altura += 1
+        nivel = {t.id for t in tareas.values() if t.parent_id in nivel}
+    return altura
 
 
 def crear(datos: TaskCreate) -> Task:
@@ -186,7 +199,7 @@ def crear(datos: TaskCreate) -> Task:
         if datos.parent_id is not None:
             if datos.parent_id not in tareas:
                 raise ErrorPadre
-            if calcular_nivel(datos.parent_id) >= NIVEL_MAXIMO:
+            if len(calcular_linea(datos.parent_id)) >= NIVEL_MAXIMO:
                 raise ErrorNiveles
         tarea = Task(id=siguiente_id, **datos.model_dump())
         # Primero el fichero: si falla el guardado, la memoria no cambia.
@@ -208,11 +221,24 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
         La tarea modificada, o `None` si ninguna tiene ese id.
 
     Raises:
+        ErrorPadre: Si el padre indicado no existe, aunque tampoco exista la
+            tarea.
+        ErrorCiclo: Si el padre es la propia tarea o una descendiente.
+        ErrorNiveles: Si la tarea o alguna descendiente pasa del último nivel
+            permitido.
         ErrorGuardado: Si no se puede guardar; la tarea no cambia.
     """
     with cerrojo:
+        if datos.parent_id is not None and datos.parent_id not in tareas:
+            raise ErrorPadre
         if id not in tareas:
             return None
+        if datos.parent_id is not None:
+            linea = calcular_linea(datos.parent_id)
+            if id in linea:
+                raise ErrorCiclo
+            if len(linea) + calcular_altura(id) > NIVEL_MAXIMO:
+                raise ErrorNiveles
         tarea = Task(id=id, **datos.model_dump())
         nuevas = {**tareas, id: tarea}
         guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)

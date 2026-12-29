@@ -23,6 +23,9 @@ NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
 PADRE_INEXISTENTE = "La tarea padre no existe"
 DEMASIADOS_NIVELES = "Se supera el máximo de 10 niveles"
 TIENE_SUBTAREAS = "La tarea tiene subtareas"
+FORMA_UN_CICLO = (
+    "Una tarea no puede colgar de sí misma ni de sus descendientes"
+)
 
 
 def documentar_error(
@@ -126,6 +129,13 @@ def error_tiene_subtareas():
     )
 
 
+def error_ciclo():
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=FORMA_UN_CICLO,
+    )
+
+
 # En los docstrings, \f corta el texto que FastAPI muestra en /docs.
 @router.post(
     "",
@@ -211,11 +221,19 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
         La tarea modificada.
 
     Raises:
-        HTTPException: 404 si ninguna tarea tiene ese id; 500 si la
-            modificación no se puede guardar.
+        RequestValidationError: 422 si el padre indicado no existe.
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si se forma un
+            ciclo o se supera el máximo de niveles; 500 si la modificación no
+            se puede guardar.
     """
     try:
         tarea = storage.modificar(id, datos)
+    except storage.ErrorPadre as error:
+        raise error_padre_inexistente() from error
+    except storage.ErrorCiclo as error:
+        raise error_ciclo() from error
+    except storage.ErrorNiveles as error:
+        raise error_demasiados_niveles() from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
     if tarea is None:
