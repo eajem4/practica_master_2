@@ -83,6 +83,7 @@ Prioridad: TypeAlias = Literal["baja", "media", "alta", "bloqueante"]
 Estado: TypeAlias = Literal[
     "pendiente", "en progreso", "en revisión", "completada"
 ]
+IdPadre = Annotated[int, Field(ge=1, strict=True)]
 
 
 class TaskCreate(BaseModel):
@@ -101,6 +102,7 @@ class TaskCreate(BaseModel):
                     "effort_hours": 2.5,
                     "status": "en progreso",
                     "assigned_to": "Ana",
+                    "parent_id": None,
                 }
             ]
         }
@@ -127,6 +129,10 @@ class TaskCreate(BaseModel):
         default=None,
         description="Persona asignada; null si la tarea está sin asignar.",
     )
+    parent_id: IdPadre | None = Field(
+        default=None,
+        description="Identificador del padre; null si la tarea es principal.",
+    )
 
 
 class Task(TaskCreate):
@@ -143,7 +149,8 @@ class Task(TaskCreate):
                     "effort_hours": 2.5,
                     "status": "en progreso",
                     "assigned_to": "Ana",
-                    "id": 1,
+                    "parent_id": 1,
+                    "id": 2,
                 }
             ]
         }

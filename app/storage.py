@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app.models import Task, TaskCreate
 
 RUTA_DB: Path = Path("db/tareas.json")
+NIVEL_MAXIMO = 10
 
 tareas: dict[int, Task] = {}
 siguiente_id: int = 1
@@ -25,6 +26,14 @@ class ErrorGuardado(Exception):
 
 class ErrorCarga(Exception):
     """No se han podido cargar las tareas del fichero de datos."""
+
+
+class ErrorPadre(Exception):
+    pass
+
+
+class ErrorNiveles(Exception):
+    pass
 
 
 class FicheroDatos(BaseModel):
@@ -146,6 +155,14 @@ def guardar(lista: list[Task], ultimo_id: int) -> None:
         raise ErrorGuardado from error
 
 
+def calcular_nivel(id):
+    nivel = 0
+    while id is not None:
+        nivel += 1
+        id = tareas[id].parent_id
+    return nivel
+
+
 def crear(datos: TaskCreate) -> Task:
     """Crea una tarea con el siguiente id y la guarda.
 
@@ -156,10 +173,17 @@ def crear(datos: TaskCreate) -> Task:
         La tarea creada, con su id.
 
     Raises:
+        ErrorPadre: Si el padre indicado no existe.
+        ErrorNiveles: Si el padre ya está en el último nivel permitido.
         ErrorGuardado: Si no se puede guardar; la tarea no se crea.
     """
     global siguiente_id
     with cerrojo:
+        if datos.parent_id is not None:
+            if datos.parent_id not in tareas:
+                raise ErrorPadre
+            if calcular_nivel(datos.parent_id) >= NIVEL_MAXIMO:
+                raise ErrorNiveles
         tarea = Task(id=siguiente_id, **datos.model_dump())
         # Primero el fichero: si falla el guardado, la memoria no cambia.
         guardar([*tareas.values(), tarea], ultimo_id=tarea.id)

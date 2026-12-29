@@ -4,6 +4,7 @@ import logging
 from typing import Annotated, Any, TypeAlias
 
 from fastapi import APIRouter, HTTPException, Path, status
+from fastapi.exceptions import RequestValidationError
 
 from app import storage
 from app.models import RespuestaError, Task, TaskCreate
@@ -19,6 +20,8 @@ Respuestas: TypeAlias = dict[int | str, dict[str, Any]]
 NO_ENCONTRADA: str = "Tarea no encontrada"
 NO_GUARDADA: str = "No se ha podido guardar la tarea"
 NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
+PADRE_INEXISTENTE = "La tarea padre no existe"
+DEMASIADOS_NIVELES = "Se supera el máximo de 10 niveles"
 
 
 def documentar_error(
@@ -96,6 +99,25 @@ def error_al_guardar(mensaje: str) -> HTTPException:
     )
 
 
+def error_padre_inexistente():
+    return RequestValidationError(
+        [
+            {
+                "type": "value_error",
+                "loc": ("body", "parent_id"),
+                "msg": PADRE_INEXISTENTE,
+            }
+        ]
+    )
+
+
+def error_demasiados_niveles():
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=DEMASIADOS_NIVELES,
+    )
+
+
 # En los docstrings, \f corta el texto que FastAPI muestra en /docs.
 @router.post(
     "",
@@ -113,10 +135,16 @@ def crear_tarea(datos: TaskCreate) -> Task:
         La tarea creada.
 
     Raises:
-        HTTPException: 500 si la tarea no se puede guardar.
+        RequestValidationError: 422 si el padre indicado no existe.
+        HTTPException: 409 si se supera el máximo de niveles; 500 si la
+            tarea no se puede guardar.
     """
     try:
         return storage.crear(datos)
+    except storage.ErrorPadre as error:
+        raise error_padre_inexistente() from error
+    except storage.ErrorNiveles as error:
+        raise error_demasiados_niveles() from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
 
