@@ -1,10 +1,54 @@
 """Modelos Pydantic de la API de tareas."""
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from typing import Annotated, Literal
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+)
+
+
+def validar_unicode(texto):
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("El texto no es Unicode válido") from None
+    return texto
+
+
+def validar_titulo(titulo):
+    if not titulo.strip():
+        raise ValueError("El título no puede estar en blanco")
+    return titulo
+
+
+def convertir_horas(horas):
+    if isinstance(horas, bool):
+        raise ValueError("Las horas deben ser un número")
+    if isinstance(horas, str):
+        if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", horas):
+            raise ValueError("Las horas deben ser un número decimal")
+        return float(horas)
+    return horas
+
+
+Texto = Annotated[str, AfterValidator(validar_unicode)]
+Titulo = Annotated[Texto, AfterValidator(validar_titulo)]
+Horas = Annotated[
+    float,
+    Field(ge=0, allow_inf_nan=False),
+    BeforeValidator(convertir_horas),
+]
+Prioridad = Literal["baja", "media", "alta", "bloqueante"]
+Estado = Literal["pendiente", "en progreso", "en revisión", "completada"]
 
 
 class TaskCreate(BaseModel):
-    """Datos de entrada para crear una tarea.
+    """Datos de entrada para crear o modificar una tarea.
 
     Solo `title` es obligatorio; el resto toma su valor por defecto.
     """
@@ -24,24 +68,24 @@ class TaskCreate(BaseModel):
         }
     )
 
-    title: str = Field(description="Título breve de la tarea.")
-    description: str = Field(
+    title: Titulo = Field(description="Título breve de la tarea.")
+    description: Texto = Field(
         default="", description="Texto que describe la tarea."
     )
-    priority: str = Field(
+    priority: Prioridad = Field(
         default="media",
         description="Prioridad: baja, media, alta o bloqueante.",
     )
-    effort_hours: float = Field(
+    effort_hours: Horas = Field(
         default=0, description="Horas estimadas; admite decimales."
     )
-    status: str = Field(
+    status: Estado = Field(
         default="pendiente",
         description=(
             "Estado: pendiente, en progreso, en revisión o completada."
         ),
     )
-    assigned_to: str | None = Field(
+    assigned_to: Texto | None = Field(
         default=None,
         description="Persona asignada; null si la tarea está sin asignar.",
     )
@@ -67,4 +111,6 @@ class Task(TaskCreate):
         }
     )
 
-    id: int = Field(description="Identificador único de la tarea.")
+    id: int = Field(
+        ge=1, strict=True, description="Identificador único de la tarea."
+    )

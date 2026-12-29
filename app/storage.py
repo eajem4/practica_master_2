@@ -1,12 +1,14 @@
 """Almacén de tareas: estado en memoria y guardado en un fichero JSON.
 
-La carga del fichero al arrancar aún no está implementada: la aplicación
-empieza sin tareas y la primera que se crea sustituye su contenido.
+El estado se carga del fichero al arrancar la aplicación y cada cambio se
+guarda en él antes de aplicarlo en memoria.
 """
 
 import json
 from pathlib import Path
 from threading import Lock
+
+from pydantic import BaseModel, Field, ValidationError
 
 from app.models import Task, TaskCreate
 
@@ -21,6 +23,15 @@ class ErrorGuardado(Exception):
     """No se han podido guardar las tareas en el fichero de datos."""
 
 
+class ErrorCarga(Exception):
+    pass
+
+
+class FicheroDatos(BaseModel):
+    ultimo_id: int = Field(default=0, ge=0, strict=True)
+    tareas: list[Task]
+
+
 def reset() -> None:
     """Vacía las tareas en memoria y reinicia el siguiente id a 1.
 
@@ -31,25 +42,70 @@ def reset() -> None:
     siguiente_id = 1
 
 
+def leer_fichero():
+    try:
+        texto = RUTA_DB.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return FicheroDatos(tareas=[])
+    datos = FicheroDatos.model_validate(json.loads(texto))
+    ids = [tarea.id for tarea in datos.tareas]
+    if len(set(ids)) < len(ids):
+        raise ValueError("hay varias tareas con el mismo id")
+    return datos
+
+
+def explicar(error):
+    if isinstance(error, ValidationError):
+        return "; ".join(
+            f"{'.'.join(map(str, e['loc'])) or 'contenido'}: {e['msg']}"
+            for e in error.errors()
+        )
+    return str(error) or type(error).__name__
+
+
 def cargar() -> None:
-    """Reserva la carga desde `RUTA_DB`; por ahora no hace nada."""
+    """Sustituye el estado en memoria por el del fichero `RUTA_DB`.
+
+    Si el fichero no existe, deja el estado vacío y no lo crea. Nunca escribe
+    en él.
+
+    Raises:
+        ErrorCarga: Si el fichero no se puede leer o su contenido no es
+            válido; el estado en memoria no cambia.
+    """
+    global siguiente_id
+    with cerrojo:
+        try:
+            datos = leer_fichero()
+        except Exception as error:
+            raise ErrorCarga(
+                f"No se ha podido cargar {RUTA_DB}: {explicar(error)}"
+            ) from error
+        tareas.clear()
+        for tarea in sorted(datos.tareas, key=lambda tarea: tarea.id):
+            tareas[tarea.id] = tarea
+        siguiente_id = max([datos.ultimo_id, *tareas]) + 1
 
 
-def guardar(lista: list[Task]) -> None:
-    """Escribe las tareas en `RUTA_DB` y sustituye su contenido.
+def guardar(lista: list[Task], ultimo_id: int) -> None:
+    """Escribe las tareas y el último id en `RUTA_DB`.
 
-    Escribe antes en un fichero auxiliar de la misma carpeta: si algo falla,
-    `RUTA_DB` queda como estaba y el auxiliar se borra.
+    Sustituye su contenido. Escribe antes en un fichero auxiliar de la misma
+    carpeta: si algo falla, `RUTA_DB` queda como estaba y el auxiliar se borra.
 
     Args:
         lista: Todas las tareas que debe contener el fichero.
+        ultimo_id: Último identificador asignado, aunque su tarea ya no exista.
 
     Raises:
         ErrorGuardado: Si el guardado falla, sea cual sea la causa.
     """
     auxiliar = RUTA_DB.with_name(f"{RUTA_DB.name}.tmp")
     try:
-        contenido = {"tareas": [tarea.model_dump() for tarea in lista]}
+        contenido = {
+            "ultimo_id": ultimo_id,
+            "tareas": [tarea.model_dump() for tarea in lista],
+        }
         texto = json.dumps(contenido, ensure_ascii=False, indent=2)
         try:
             auxiliar.write_text(texto, encoding="utf-8")
@@ -77,7 +133,28 @@ def crear(datos: TaskCreate) -> Task:
     with cerrojo:
         tarea = Task(id=siguiente_id, **datos.model_dump())
         # Primero el fichero: si falla el guardado, la memoria no cambia.
-        guardar([*tareas.values(), tarea])
+        guardar([*tareas.values(), tarea], ultimo_id=tarea.id)
         tareas[tarea.id] = tarea
         siguiente_id += 1
     return tarea
+
+
+def modificar(id, datos):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        tarea = Task(id=id, **datos.model_dump())
+        nuevas = {**tareas, id: tarea}
+        guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
+        tareas[id] = tarea
+    return tarea
+
+
+def eliminar(id):
+    with cerrojo:
+        if id not in tareas:
+            return False
+        restantes = [tarea for tarea in tareas.values() if tarea.id != id]
+        guardar(restantes, ultimo_id=siguiente_id - 1)
+        del tareas[id]
+    return True
