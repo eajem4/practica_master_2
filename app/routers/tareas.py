@@ -22,6 +22,7 @@ NO_GUARDADA: str = "No se ha podido guardar la tarea"
 NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
 PADRE_INEXISTENTE = "La tarea padre no existe"
 DEMASIADOS_NIVELES = "Se supera el máximo de 10 niveles"
+TIENE_SUBTAREAS = "La tarea tiene subtareas"
 
 
 def documentar_error(
@@ -115,6 +116,13 @@ def error_demasiados_niveles():
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail=DEMASIADOS_NIVELES,
+    )
+
+
+def error_tiene_subtareas():
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=TIENE_SUBTAREAS,
     )
 
 
@@ -228,11 +236,13 @@ def eliminar_tarea(id: IdTarea) -> None:
         id: Identificador de la tarea.
 
     Raises:
-        HTTPException: 404 si ninguna tarea tiene ese id; 500 si la
-            eliminación no se puede guardar.
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si la tarea
+            tiene subtareas; 500 si la eliminación no se puede guardar.
     """
     try:
         eliminada = storage.eliminar(id)
+    except storage.ErrorSubtareas as error:
+        raise error_tiene_subtareas() from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_ELIMINADA) from error
     if not eliminada:

@@ -36,6 +36,10 @@ class ErrorNiveles(Exception):
     pass
 
 
+class ErrorSubtareas(Exception):
+    pass
+
+
 class FicheroDatos(BaseModel):
     """Contenido del fichero de datos.
 
@@ -226,11 +230,14 @@ def eliminar(id: int) -> bool:
         `True` si se ha eliminado, o `False` si ninguna tiene ese id.
 
     Raises:
+        ErrorSubtareas: Si la tarea tiene subtareas; no se elimina nada.
         ErrorGuardado: Si no se puede guardar; la tarea no se elimina.
     """
     with cerrojo:
         if id not in tareas:
             return False
+        if any(tarea.parent_id == id for tarea in tareas.values()):
+            raise ErrorSubtareas
         restantes = [tarea for tarea in tareas.values() if tarea.id != id]
         guardar(restantes, ultimo_id=siguiente_id - 1)
         del tareas[id]
