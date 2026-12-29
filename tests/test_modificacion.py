@@ -30,7 +30,11 @@ def test_ca50_modificar_un_dato_devuelve_la_tarea_nueva(cliente):
     respuesta = cliente.put("/tasks/1", json=DATOS_COMPLETADA)
 
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"id": 1, **DATOS_COMPLETADA}
+    assert respuesta.json() == {
+        "id": 1,
+        **DATOS_COMPLETADA,
+        "parent_id": None,
+    }
 
 
 def test_ca51_la_modificacion_se_ve_al_consultar(cliente):
@@ -40,7 +44,11 @@ def test_ca51_la_modificacion_se_ve_al_consultar(cliente):
     respuesta = cliente.get("/tasks/1")
 
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"id": 1, **DATOS_COMPLETADA}
+    assert respuesta.json() == {
+        "id": 1,
+        **DATOS_COMPLETADA,
+        "parent_id": None,
+    }
 
 
 def test_ca52_modificar_todos_los_datos(cliente):
@@ -49,7 +57,11 @@ def test_ca52_modificar_todos_los_datos(cliente):
     respuesta = cliente.put("/tasks/1", json=TODOS_LOS_DATOS)
 
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"id": 1, **TODOS_LOS_DATOS}
+    assert respuesta.json() == {
+        "id": 1,
+        **TODOS_LOS_DATOS,
+        "parent_id": None,
+    }
 
 
 def test_ca53_modificar_no_cambia_las_demas_ni_el_orden(cliente):
@@ -63,7 +75,7 @@ def test_ca53_modificar_no_cambia_las_demas_ni_el_orden(cliente):
     assert respuesta.status_code == 200
     assert respuesta.json() == [
         primera,
-        {"id": 2, **TODOS_LOS_DATOS},
+        {"id": 2, **TODOS_LOS_DATOS, "parent_id": None},
         tercera,
     ]
 
@@ -77,7 +89,11 @@ def test_ca58_la_modificacion_se_conserva_al_reiniciar():
         respuesta = cliente.get("/tasks/1")
 
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"id": 1, **TODOS_LOS_DATOS}
+    assert respuesta.json() == {
+        "id": 1,
+        **TODOS_LOS_DATOS,
+        "parent_id": None,
+    }
 
 
 def test_ca59_los_datos_no_enviados_vuelven_a_su_valor_por_defecto(cliente):

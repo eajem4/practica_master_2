@@ -1,10 +1,39 @@
 """Fixtures compartidas por todas las pruebas."""
 
+import faulthandler
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app import storage
 from app.main import app
+
+SEGUNDOS_POR_PRUEBA = 20
+
+
+@pytest.fixture(scope="session")
+def salida_de_errores(pytestconfig):
+    """Copia de la salida de errores real, sin la captura de pytest."""
+    captura = pytestconfig.pluginmanager.getplugin("capturemanager")
+    with captura.global_and_fixture_disabled():
+        descriptor = os.dup(2)
+    yield descriptor
+    os.close(descriptor)
+
+
+@pytest.fixture
+def limite_de_tiempo(salida_de_errores):
+    """Corta la ejecucion si una prueba se queda colgada, p. ej. en un ciclo.
+
+    Un bucle o un bloqueo dentro de la aplicacion no se puede interrumpir
+    desde la prueba: se termina pytest entero, mostrando en que linea estaba.
+    """
+    faulthandler.dump_traceback_later(
+        SEGUNDOS_POR_PRUEBA, exit=True, file=salida_de_errores
+    )
+    yield
+    faulthandler.cancel_dump_traceback_later()
 
 
 @pytest.fixture(autouse=True)

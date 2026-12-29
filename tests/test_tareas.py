@@ -35,10 +35,10 @@ def test_ca03_crear_con_todos_los_datos_devuelve_los_valores_enviados(cliente):
     tarea = crear_tarea(cliente, TODOS_LOS_DATOS)
 
     tarea.pop("id")
-    assert tarea == TODOS_LOS_DATOS
+    assert tarea == {**TODOS_LOS_DATOS, "parent_id": None}
 
 
-def test_ca04_crear_da_201_con_los_siete_campos_e_id_1(cliente):
+def test_ca04_crear_da_201_con_los_ocho_campos_e_id_1(cliente):
     respuesta = cliente.post("/tasks", json={"title": "Preparar informe"})
 
     assert respuesta.status_code == 201
@@ -51,6 +51,7 @@ def test_ca04_crear_da_201_con_los_siete_campos_e_id_1(cliente):
         "effort_hours",
         "status",
         "assigned_to",
+        "parent_id",
     }
     assert tarea["id"] == 1
 
@@ -105,7 +106,7 @@ def test_ca15_crear_otra_tarea_conserva_la_anterior_en_el_fichero(cliente, ruta_
     # La spec no fija el orden dentro del fichero: se compara por id.
     assert sorted(contenido["tareas"], key=lambda tarea: tarea["id"]) == [
         {"id": 1, "title": "A", **VALORES_POR_DEFECTO},
-        {"id": 2, **TODOS_LOS_DATOS},
+        {"id": 2, **TODOS_LOS_DATOS, "parent_id": None},
     ]
 
 
@@ -200,7 +201,11 @@ def test_ca09_consultar_tarea_devuelve_todos_sus_datos(cliente):
     respuesta = cliente.get("/tasks/1")
 
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"id": 1, **TODOS_LOS_DATOS}
+    assert respuesta.json() == {
+        "id": 1,
+        **TODOS_LOS_DATOS,
+        "parent_id": None,
+    }
 
 
 def test_ca10_consultar_devuelve_solo_la_tarea_pedida(cliente):
