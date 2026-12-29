@@ -8,10 +8,10 @@ El orden de la tabla es el orden recomendado de trabajo.
 
 | ID | Historia | Prioridad | Tamaño | Estado |
 |----|----------|-----------|--------|--------|
-| HU-01 | Crear una tarea | Alta | M | En sprint 01 |
-| HU-02 | Consultar una tarea | Alta | S | En sprint 01 |
-| HU-03 | Listar todas las tareas | Alta | S | En sprint 01 |
-| HU-04 | Rechazar datos no válidos al crear | Alta | S | Pendiente |
+| HU-01 | Crear una tarea | Alta | M | Terminada (sprint 01) |
+| HU-02 | Consultar una tarea | Alta | S | Terminada (sprint 01) |
+| HU-03 | Listar todas las tareas | Alta | S | Terminada (sprint 01) |
+| HU-04 | Rechazar datos no válidos al crear | Alta | M | Pendiente |
 | HU-05 | Conservar las tareas al reiniciar | Alta | M | Pendiente |
 | HU-06 | Modificar una tarea | Alta | M | Pendiente |
 | HU-07 | Eliminar una tarea | Alta | M | Pendiente |
@@ -101,6 +101,7 @@ Como usuario, quiero que se rechacen los datos no válidos al crear una tarea pa
 - **HU-04-C7:** si envío un identificador al crear, por ejemplo el 50, se ignora: la tarea se crea con el que le corresponde según el sistema.
 - **HU-04-C8:** si un texto (título, descripción o persona asignada) contiene caracteres Unicode no válidos, por ejemplo `"\ud800"`, la tarea se rechaza y se indica qué dato es incorrecto.
 - **HU-04-C9:** si las horas de esfuerzo no son un número finito, por ejemplo `1e999`, la tarea se rechaza, igual que con horas negativas.
+- **HU-04-C10:** una petición con datos no válidos se rechaza siempre como no válida, nunca como un error interno, y con una respuesta legible, aunque tenga varios errores a la vez: por ejemplo, sin título y con la descripción `"\ud800"`.
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato; las tareas válidas ya guardadas no se tocan

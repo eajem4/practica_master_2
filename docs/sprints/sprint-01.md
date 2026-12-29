@@ -1,8 +1,8 @@
 # Sprint 01
 
-**Estado:** Aprobado
+**Estado:** Cerrado
 **Inicio:** 2026-12-29
-**Cierre:** —
+**Cierre:** 2026-12-29
 
 ## Objetivo
 
@@ -12,9 +12,9 @@ El usuario podrá crear tareas, consultar una por su identificador y ver la list
 
 | ID | Historia | Tamaño | Resultado |
 |----|----------|--------|-----------|
-| HU-01 | Crear una tarea | M | — |
-| HU-02 | Consultar una tarea | S | — |
-| HU-03 | Listar todas las tareas | S | — |
+| HU-01 | Crear una tarea | M | Terminada |
+| HU-02 | Consultar una tarea | S | Terminada |
+| HU-03 | Listar todas las tareas | S | Terminada |
 
 El detalle y los criterios están en `docs/backlog.md`.
 
@@ -97,9 +97,16 @@ El detalle y los criterios están en `docs/backlog.md`.
 ## Cierre
 
 <!-- La rellena el product-owner en modo cerrar -->
-- **Historias terminadas:**
-- **Vuelven al backlog, y por qué:**
+- **Historias terminadas:** HU-01, HU-02 y HU-03.
+- **Vuelven al backlog, y por qué:** ninguna. Entra en el backlog un criterio nuevo, HU-04-C10: responder siempre de forma legible a una petición no válida (sugerencia S1 del `criticator`).
 - **Resultados de los informes (tests, mypy, qa-tester, criticator):**
-- **Deuda técnica:**
-- **Qué ha funcionado:**
+  - Tests y mypy, según el `qa-tester`: 20 pruebas en verde y `mypy app` sin errores.
+  - `qa-tester`, primera auditoría (spec 1.1): KO, porque un guardado fallido dejaba vacío el fichero de datos. Se resolvió con HU-01-C6, RN-05, CA-16 a CA-20 y S1-T06.
+  - `qa-tester`, segunda auditoría (spec 1.3): OK con 2 WARNING. 20 CA OK y 0 KO.
+  - `criticator` (`final`): APTO, sin BLOQUEANTE, RIESGO RÚBRICA ni INCOHERENCIA, con cuatro SUGERENCIA.
+- **Deuda técnica:** al guardar se sustituye `db/tareas.json` y se pierden los permisos que se le hayan puesto a mano. El humano acepta sin más acción que pueda quedar un fichero `.tmp` si el proceso muere al guardar (ya está en `.gitignore`) y que nueve líneas de `tests/` superen los 79 caracteres.
+- **Qué ha funcionado:** la auditoría del `qa-tester` probó más allá de los CA y encontró una pérdida de datos con los 15 CA de entonces en verde. Corregirla a través de la spec dejó el caso cubierto con criterios y pruebas.
 - **Qué cambiar en el próximo sprint:**
+  - Si una historia guarda datos, sus criterios incluyen desde el principio qué pasa si falla el guardado. En este sprint faltaba, apareció en el paso 7 y obligó a repetir los pasos 2 a 7.
+  - Si un agente detecta un riesgo de perder datos, el humano decide sobre él antes del paso siguiente y no se aplaza como deuda técnica. El `refactorizador` ya había señalado este en el paso 6 y se propuso aplazarlo a HU-05.
+  - Antes de lanzar agentes que ejecuten las pruebas, comprobar que `db/tareas.json` no tiene tareas, sobre todo si se ha probado el ejemplo del `README.md`.
