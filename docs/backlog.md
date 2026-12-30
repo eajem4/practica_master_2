@@ -23,10 +23,10 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-13 | Conservar la jerarquía al reiniciar | Alta | M | Terminada (sprint 03) |
 | HU-14 | Ver las subtareas y la ruta | Alta | S | Terminada (sprint 03) |
 | HU-15 | Eliminar en cascada | Alta | M | Terminada (sprint 03) |
-| HU-16 | Filtrar el listado | Media | M | En sprint 04 |
-| HU-17 | Ver el progreso | Media | M | En sprint 04 |
-| HU-18 | Ver el árbol | Media | M | En sprint 04 |
-| HU-19 | Ver el resumen de carga de trabajo | Media | S | En sprint 04 |
+| HU-16 | Filtrar el listado | Media | M | Terminada (sprint 04) |
+| HU-17 | Ver el progreso | Media | M | Terminada (sprint 04) |
+| HU-18 | Ver el árbol | Media | M | Terminada (sprint 04) |
+| HU-19 | Ver el resumen de carga de trabajo | Media | S | Terminada (sprint 04) |
 | HU-20 | Controlar el estado completado | Media | M | Pendiente |
 | HU-21 | Completar todo de una vez | Media | S | Pendiente |
 | HU-22 | Crear varias subtareas a la vez | Media | M | Pendiente |
@@ -428,6 +428,15 @@ Aviso de la propuesta para el arquitecto: esta ruta debe registrarse antes que `
 **Límite conocido:** el mismo que en HU-17, con las horas enormes
 **Dudas:** ninguna; el humano decidió el 2026-12-29 que los desgloses van separados y, el 2026-12-30, lo que precisan los criterios
 
+### Avisos para planificar el sprint 5
+
+Vienen de la auditoría final del sprint 04 (2026-12-30). No son criterios nuevos.
+
+- **Dudas abiertas:** HU-20 a HU-23 tienen detalles visibles sin decidir, anotados en sus "Dudas". El humano los resuelve antes de aprobar el sprint; hasta entonces, las historias no están listas.
+- **Datos de ejemplo que dejarán de ser válidos:** el "Trabajo de ejemplo" de la spec (sección 7), que también usa `tests/utilidades.py`, crea una tarea sin completar dentro de una completada, y HU-20-C3 lo rechazará. CA-245, CA-246, CA-253 y CA-267 tendrán que declararse `Modificado`. Opción más sencilla según el `criticator`: cargar ese ejemplo desde un fichero, que HU-20-C7 permite.
+- **Uso simultáneo:** no hay pruebas, y HU-21 a HU-23 cambian varias tareas a la vez. Hay que valorar un CA y exigir un solo guardado dentro del cerrojo.
+- **Es el `último sprint`:** hay que comprobar los cinco criterios de la rúbrica, el arranque con `fastapi dev` desde una copia limpia y el .zip (CA-77 a CA-84).
+
 ### HU-20 — Controlar el estado completado
 
 Bloque 5, sprint 5 (propuesta 5.1).
@@ -447,7 +456,10 @@ Como usuario, quiero que una tarea solo pueda estar completada si lo están toda
 
 **Choca con:** nada; añade rechazos a crear y modificar solo cuando hay subtareas. Rúbrica, criterio 3: las tareas sin padre ni subtareas funcionan igual
 **Datos ya guardados:** se cargan sin cambios aunque no cumplan la regla, que se aplica solo a los cambios nuevos
-**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29
+**Dudas:** abiertas desde el 2026-12-30 (el humano ya decidió C8 y C9 el 2026-12-29):
+- ¿Qué texto lleva cada rechazo (409)?
+- Si coincide con el rechazo por ciclo o por máximo de niveles (HU-12-C7), ¿de cuál se avisa?
+- ¿Se puede mover una tarea completada que tiene descendientes sin completar? Solo ocurre con datos anteriores a esta historia.
 
 Depende de HU-11 y HU-12.
 
@@ -469,7 +481,8 @@ Como usuario, quiero completar una tarea y todas sus descendientes de una vez pa
 
 **Choca con:** "Fuera de alcance" (sección 2 de la spec): "Modificar solo algunos datos de una tarea: la modificación sustituye la tarea entera (RN-09)". Esta operación cambia solo el estado. El humano la aprobó como excepción el 2026-12-29; RN-09 sigue igual para `PUT`
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna
+**Dudas:** abiertas desde el 2026-12-30:
+- ¿Qué código y qué contenido tiene la respuesta correcta?
 
 Depende de HU-20.
 
@@ -492,7 +505,9 @@ Como usuario, quiero crear varias subtareas de una vez para dividir un trabajo s
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna; el humano decidió C6, C8 y C9 el 2026-12-29. C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3
+**Dudas:** abiertas desde el 2026-12-30 (el humano ya decidió C6, C8 y C9 el 2026-12-29; C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3):
+- ¿Qué contenido tiene la respuesta correcta (201): una lista, una tarea o un árbol?
+- Si falla un elemento de la lista, ¿cómo lo señala el error 422 (`loc`)?
 
 Depende de HU-11 y HU-20.
 
@@ -513,6 +528,7 @@ Como usuario, quiero duplicar una tarea con todas sus descendientes para repetir
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna
+**Dudas:** abiertas desde el 2026-12-30:
+- ¿Qué contenido tiene la respuesta correcta (201): una lista, una tarea o un árbol?
 
 Depende de HU-11 y HU-20.

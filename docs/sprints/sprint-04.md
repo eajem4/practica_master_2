@@ -1,8 +1,8 @@
 # Sprint 04
 
-**Estado:** Aprobado (2026-12-30)
+**Estado:** Cerrado
 **Inicio:** 2026-12-30
-**Cierre:** —
+**Cierre:** 2026-12-30
 
 ## Objetivo
 
@@ -14,10 +14,10 @@ En orden de trabajo, el de `docs/propuesta-subtareas.md` (bloque 4):
 
 | ID | Historia | Tamaño | Resultado |
 |----|----------|--------|-----------|
-| HU-16 | Filtrar el listado | M | — |
-| HU-17 | Ver el progreso | M | — |
-| HU-18 | Ver el árbol | M | — |
-| HU-19 | Ver el resumen de carga de trabajo | S | — |
+| HU-16 | Filtrar el listado | M | Terminada |
+| HU-17 | Ver el progreso | M | Terminada |
+| HU-18 | Ver el árbol | M | Terminada |
+| HU-19 | Ver el resumen de carga de trabajo | S | Terminada |
 
 El detalle y los criterios están en `docs/backlog.md`, junto con las reglas comunes de la ampliación ("Ampliación de subtareas: común a HU-11 a HU-23").
 
@@ -188,9 +188,28 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 ## Cierre
 
 <!-- La rellena el product-owner en modo cerrar -->
-- **Historias terminadas:**
-- **Vuelven al backlog, y por qué:**
+- **Historias terminadas:** HU-16, HU-17, HU-18 y HU-19.
+- **Vuelven al backlog, y por qué:** ninguna.
 - **Resultados de los informes (tests, mypy, qa-tester, criticator):**
+  - Tests y mypy: 455 pruebas en verde y `mypy app` sin errores. De las pruebas anteriores solo cambiaron las de CA-97 y CA-195, los dos CA modificados.
+  - `qa-tester`: OK con warnings, en dos pasadas. Los 75 CA del sprint (73 nuevos y 2 modificados) en OK, 0 KO y 3 WARNING, ya corregidos:
+    - W-01: en `listar_tareas`, el parámetro `status` tapaba el `status` de FastAPI, algo que S4-T02 pedía evitar. Corregido en `51709a6`, sin cambiar la API.
+    - W-02: el `README.md` no decía que `root=false` y `q` vacío no filtran, ni que de un parámetro repetido cuenta el último.
+    - En la segunda pasada: la sección "Metodología" del `README.md` decía que todos los criterios tienen prueba, pero CA-77 a CA-84 se comprueban a mano.
+    - No comprobado: Python 3.13, Windows, `/docs` en el navegador y el uso simultáneo de forma exhaustiva.
+  - `criticator` (`final`): APTO CON RIESGOS, sin BLOQUEANTE. Los 28 criterios de las cuatro historias tienen CA, tarea, prueba y código, y se cumple la definición de terminado.
+    - R1, RIESGO RÚBRICA, aceptado por el humano el 2026-12-30: `DELETE` de una tarea con subtareas responde 409 si no se envía `cascade=true` (viene del sprint 03, ya aceptado), y `assigned_to` se devuelve sin espacios alrededor, o `null` si llega vacío (RN-18). El `README.md` explica los dos.
+    - I1, INCOHERENCIA, corregida: `docs/propuesta-subtareas.md` decía que no había nada programado.
+    - S1 y S2, SUGERENCIA, para el sprint 5: el "Trabajo de ejemplo" no cumplirá HU-20, y hay detalles visibles sin decidir en HU-20 a HU-23. Están en `docs/backlog.md`.
+    - S3, SUGERENCIA: queda como deuda técnica.
+    - S4, SUGERENCIA, rechazada por el humano: no se cambia `AGENTS.md`.
 - **Deuda técnica:**
+  - Sigue sin haber pruebas de uso simultáneo (S3), y el sprint 5 añade operaciones que cambian varias tareas a la vez.
+  - Límites aceptados: no se trata una suma de horas que no sea un número finito; al comparar textos, "ø" y "ł" no equivalen a "o" y "l"; y un `q` formado solo por marcas no filtra.
+  - De la deuda de los cierres de los sprints 02 y 03, los informes no indican que se haya resuelto nada.
 - **Qué ha funcionado:**
+  - Repetir la auditoría después de corregir: la segunda pasada del `qa-tester` confirmó W-01 y W-02 y encontró un error en el `README.md` recién ampliado.
 - **Qué cambiar en el próximo sprint:**
+  - Resolver con el humano los detalles visibles de las historias antes de aprobar el sprint (S2).
+  - Comprobar qué datos de ejemplo de la spec y de las pruebas dejan de ser válidos con las reglas nuevas, y declarar sus CA como `Modificado` (S1).
+  - Repasar las advertencias de cada tarea antes de darla por hecha: S4-T02 avisaba de lo que después fue W-01, y las pruebas no lo detectan.

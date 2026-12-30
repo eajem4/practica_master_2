@@ -1,6 +1,6 @@
 # Propuesta de ampliación: subtareas
 
-Aprobada por Carlos el 2026-12-29. No hay nada programado ni probado. La spec de cada sprint precisa los detalles, como los textos de los errores.
+Aprobada por Carlos el 2026-12-29. Al aprobarla no había nada programado; el estado de cada historia está en `docs/backlog.md`. La spec de cada sprint precisa los detalles, como los textos de los errores.
 
 ## Principios
 
