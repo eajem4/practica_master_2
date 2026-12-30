@@ -277,6 +277,17 @@ def calcular_rama(id: int) -> list[set[int]]:
     return niveles
 
 
+def listar(estado, prioridad, solo_principales):
+    with cerrojo:
+        return [
+            tarea
+            for tarea in tareas.values()
+            if (estado is None or tarea.status == estado)
+            and (prioridad is None or tarea.priority == prioridad)
+            and (not solo_principales or tarea.parent_id is None)
+        ]
+
+
 def listar_subtareas(id: int) -> list[Task] | None:
     """Busca las subtareas directas de una tarea.
 

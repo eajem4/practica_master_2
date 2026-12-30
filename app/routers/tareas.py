@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from app import storage
-from app.models import RespuestaError, Task, TaskCreate
+from app.models import Estado, Prioridad, RespuestaError, Task, TaskCreate
 
 router: APIRouter = APIRouter(prefix="/tasks", tags=["tareas"])
 registro: logging.Logger = logging.getLogger(__name__)
@@ -223,15 +223,24 @@ def consultar_tarea(id: IdTarea) -> Task:
 
 
 @router.get("", response_model=list[Task], status_code=status.HTTP_200_OK)
-def listar_tareas() -> list[Task]:
-    """Devuelve todas las tareas en orden creciente de identificador.
+def listar_tareas(
+    status: Estado | None = None,
+    priority: Prioridad | None = None,
+    root: bool = False,
+) -> list[Task]:
+    """Devuelve las tareas que cumplen todos los filtros, en orden de id.
+
+    Sin filtros, devuelve todas las tareas.
     \f
+    Args:
+        status: Estado que deben tener; `None` para no filtrar.
+        priority: Prioridad que deben tener; `None` para no filtrar.
+        root: Si se devuelven solo las tareas principales.
+
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    # Con el cerrojo, para no ver a medias una eliminación en cascada.
-    with storage.cerrojo:
-        return list(storage.tareas.values())
+    return storage.listar(status, priority, root)
 
 
 @router.get(
