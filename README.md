@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, dividirlas en subtareas, buscarlas con filtros y ver cuánto se ha avanzado. Todo se guarda en un fichero JSON.
+API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, dividirlas en subtareas, buscarlas con filtros, ver cuánto se ha avanzado y completar, crear o duplicar varias de una vez. Todo se guarda en un fichero JSON.
 
 ## Requisitos
 
@@ -42,6 +42,9 @@ La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva
 | `GET /tasks/{id}/ancestors` | Muestra de qué tareas cuelga, desde la principal hasta su padre | 200 con la lista, vacía si es una tarea principal |
 | `GET /tasks/{id}/progress` | Muestra cuánto se ha avanzado en una tarea y cuántas horas quedan | 200 con el progreso |
 | `GET /tasks/{id}/tree` | Muestra una tarea con todas sus subtareas anidadas | 200 con el árbol |
+| `POST /tasks/{id}/complete` | Completa una tarea y todas las que cuelgan de ella | 200 con el árbol de la tarea |
+| `POST /tasks/{id}/subtasks` | Crea varias subtareas a la vez | 201 con la lista de tareas creadas |
+| `POST /tasks/{id}/duplicate` | Copia una tarea y todas las que cuelgan de ella | 201 con el árbol de la copia |
 
 En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto. El `id` de una tarea eliminada no se vuelve a usar.
 
@@ -75,6 +78,40 @@ curl -X POST http://127.0.0.1:8000/tasks \
 - **Mover:** un `PUT` con otro `parent_id` cambia la tarea de padre, junto con todo lo que cuelga de ella. Si no se envía `parent_id`, la tarea pasa a ser principal.
 - **Límites:** hay 10 niveles como máximo, contando la tarea principal, y una tarea no puede colgar de sí misma ni de sus descendientes.
 - **Eliminar:** una tarea con subtareas solo se elimina con `cascade=true`, que borra también todas sus descendientes. Sin ese parámetro se responde 409 y no se borra nada.
+
+### Estado completado
+
+Una tarea completada no puede dejar trabajo pendiente en sus subtareas. Por eso se responde 409, sin cambiar nada, al intentar:
+
+- **Completar** con `PUT` una tarea que tiene alguna descendiente sin completar. Para completarlas todas a la vez está `POST /tasks/{id}/complete`.
+- **Crear, mover o reabrir** una subtarea que quedaría sin completar dentro de una tarea completada. Reabrir es pasar una tarea de `completada` a otro estado.
+
+Completar la última subtarea no completa a su padre.
+
+**Cuidado al modificar:** un `PUT` sin `status` devuelve la tarea a `pendiente`, es decir, la reabre si estaba completada. En una subtarea completada cuyo padre también lo está:
+
+- si se envía el `parent_id` de ese padre, o el de otro completado, se responde 409;
+- si tampoco se envía `parent_id`, se acepta: la tarea queda `pendiente` y pasa a ser principal.
+
+Para cambiar solo el título, envía también los demás datos con sus valores actuales, incluidos `status` y `parent_id`.
+
+### Operaciones con varias tareas
+
+Estas tres operaciones se hacen enteras o no cambian nada.
+
+**Completar todo.** `POST /tasks/1/complete` completa la tarea 1 y todas sus descendientes, aunque su padre ya esté completado. No lleva cuerpo.
+
+**Crear varias subtareas.** Se envía una lista con una tarea como mínimo. Todas se crean dentro de la tarea de la ruta; si alguna lleva `parent_id`, se ignora:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tasks/1/subtasks \
+  -H "Content-Type: application/json" \
+  -d '[{"title": "Leer las cláusulas"}, {"title": "Revisar anexos", "effort_hours": 1.5}]'
+```
+
+Si alguna no es válida, no se crea ninguna. El error indica su posición en la lista, contando desde 0: `["body", 1, "title"]` es el título de la segunda.
+
+**Duplicar.** `POST /tasks/1/duplicate` copia la tarea 1 con todas sus descendientes. Las copias tienen `id` nuevos y quedan en `pendiente`; los demás datos se conservan, y la copia cuelga del mismo padre que la original. No lleva cuerpo. Si ese padre está completado, se responde 409.
 
 ### Filtros
 
@@ -174,8 +211,8 @@ Respuesta:
 |---|---|
 | 400 | El cuerpo de la petición no está en UTF-8 |
 | 404 | No existe ninguna tarea con ese `id` |
-| 409 | La tarea que se quiere eliminar tiene subtareas, se superan los 10 niveles o una tarea colgaría de sí misma o de una descendiente |
-| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe, el `id` de la ruta no es un número entero o el valor de `cascade`, `status`, `priority` o `root` no es válido |
+| 409 | La tarea que se quiere eliminar tiene subtareas, se superan los 10 niveles, una tarea colgaría de sí misma o de una descendiente, o no se cumple la regla del [estado completado](#estado-completado) |
+| 422 | Falta `title`, algún dato no es válido, el `parent_id` enviado no existe, la lista de subtareas está vacía, el `id` de la ruta no es un número entero o el valor de `cascade`, `status`, `priority` o `root` no es válido |
 | 500 | El cambio no se ha podido guardar; las tareas quedan como estaban |
 
 Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{"title": "Revisar contrato", "priority": "urgente"}`:
@@ -196,7 +233,7 @@ Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{
 
 Las tareas se guardan en `db/tareas.json` con cada cambio y se cargan al arrancar la aplicación, así que se conservan al reiniciarla. Si el fichero no existe, la aplicación arranca sin tareas y lo crea al guardar la primera.
 
-Los ficheros guardados antes de que existieran las subtareas también se cargan: sus tareas quedan como principales. Si algún nombre tiene espacios al principio o al final, se quitan al cargarlo, y el fichero se corrige con el siguiente cambio.
+Los ficheros guardados antes de que existieran las subtareas también se cargan: sus tareas quedan como principales. Si algún nombre tiene espacios al principio o al final, se quitan al cargarlo, y el fichero se corrige con el siguiente cambio. También se cargan, sin cambiarlas, las tareas completadas que tengan subtareas sin completar: la regla del estado completado solo se aplica a los cambios nuevos.
 
 Si el fichero está dañado, contiene datos no válidos o las relaciones entre tareas no son correctas (un padre que no existe, un ciclo o más de 10 niveles), la aplicación no arranca, para no perder las tareas, y deja el fichero como estaba. El motivo aparece en la consola, al final del error:
 
