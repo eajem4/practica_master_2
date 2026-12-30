@@ -1,7 +1,7 @@
 """Endpoints de tareas (`/tasks`).
 
 Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
-de su ruta y de su progreso.
+de su ruta, de su progreso y de su árbol.
 """
 
 import logging
@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app import storage
 from app.models import (
+    Arbol,
     Estado,
     Prioridad,
     Progreso,
@@ -314,6 +315,19 @@ def consultar_progreso(id: IdTarea):
     if progreso is None:
         raise error_no_encontrada()
     return progreso
+
+
+@router.get(
+    "/{id}/tree",
+    response_model=Arbol,
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def consultar_arbol(id: IdTarea):
+    arbol = storage.construir_arbol(id)
+    if arbol is None:
+        raise error_no_encontrada()
+    return arbol
 
 
 @router.put(

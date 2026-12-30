@@ -13,7 +13,14 @@ from typing import get_args
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app.models import Estado, Progreso, Task, TaskCreate, recortar_persona
+from app.models import (
+    Arbol,
+    Estado,
+    Progreso,
+    Task,
+    TaskCreate,
+    recortar_persona,
+)
 from app.textos import normalizar
 
 RUTA_DB: Path = Path("db/tareas.json")
@@ -372,6 +379,18 @@ def calcular_progreso(id):
             t for t in rama if t.status != "completada"
         ),
     )
+
+
+def construir_arbol(id):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        niveles = calcular_rama(id)
+        rama = [tareas[t] for nivel in niveles for t in sorted(nivel)]
+    nodos = {tarea.id: Arbol(**tarea.model_dump()) for tarea in rama}
+    for tarea in rama[1:]:
+        nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
+    return nodos[id]
 
 
 def crear(datos: TaskCreate) -> Task:

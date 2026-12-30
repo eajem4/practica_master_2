@@ -174,6 +174,40 @@ class Progreso(BaseModel):
     pending_hours: float
 
 
+class Arbol(Task):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "title": "Revisar contrato",
+                    "description": "Leer las cláusulas",
+                    "priority": "alta",
+                    "effort_hours": 2.5,
+                    "status": "en progreso",
+                    "assigned_to": "Ana",
+                    "parent_id": 1,
+                    "id": 2,
+                    "subtasks": [
+                        {
+                            "title": "Revisar anexos",
+                            "description": "",
+                            "priority": "media",
+                            "effort_hours": 1,
+                            "status": "pendiente",
+                            "assigned_to": "Luis",
+                            "parent_id": 2,
+                            "id": 4,
+                            "subtasks": [],
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+
+    subtasks: list["Arbol"] = []
+
+
 class RespuestaError(BaseModel):
     """Cuerpo de las respuestas de error, salvo las 422."""
 
