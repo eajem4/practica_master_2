@@ -1,8 +1,8 @@
 # Sprint 05
 
-**Estado:** Aprobado (2026-12-30)
+**Estado:** Cerrado
 **Inicio:** 2026-12-30
-**Cierre:** —
+**Cierre:** 2026-12-30
 
 Es el `último sprint`.
 
@@ -16,10 +16,10 @@ En orden de trabajo, el de `docs/propuesta-subtareas.md` (bloque 5):
 
 | ID | Historia | Tamaño | Resultado |
 |----|----------|--------|-----------|
-| HU-20 | Controlar el estado completado | M | — |
-| HU-21 | Completar todo de una vez | S | — |
-| HU-22 | Crear varias subtareas a la vez | M | — |
-| HU-23 | Duplicar una tarea | M | — |
+| HU-20 | Controlar el estado completado | M | Terminada |
+| HU-21 | Completar todo de una vez | S | Terminada |
+| HU-22 | Crear varias subtareas a la vez | M | Terminada |
+| HU-23 | Duplicar una tarea | M | Terminada |
 
 El detalle y los criterios están en `docs/backlog.md`, junto con las reglas comunes de la ampliación ("Ampliación de subtareas: común a HU-11 a HU-23").
 
@@ -272,9 +272,24 @@ HU-21-C5 está retirado: no lleva CA. HU-20-C1 lo cubre también CA-50, de un sp
 ## Cierre
 
 <!-- La rellena el product-owner en modo cerrar -->
-- **Historias terminadas:**
-- **Vuelven al backlog, y por qué:**
+- **Historias terminadas:** HU-20, HU-21, HU-22 y HU-23. Con ellas, las 23 historias del backlog están terminadas.
+- **Vuelven al backlog, y por qué:** ninguna.
 - **Resultados de los informes (tests, mypy, qa-tester, criticator):**
-- **Deuda técnica:**
+  - Tests y mypy: 582 pruebas en verde y `mypy app` sin errores.
+  - `qa-tester`: OK con avisos. Los 98 CA del sprint (92 nuevos y 6 modificados) en OK y 0 KO. CA-77, CA-80, CA-81 y CA-83, también en OK. Los dos avisos están resueltos:
+    - W1: el `README.md` no estaba completo. Resuelto en `5d1307f`.
+    - W2: faltaba la instalación limpia (CA-78 y CA-79). La hizo después la sesión principal, desde `git archive HEAD` y con el `README.md` de ese momento: la instalación fue correcta, `fastapi dev` arrancó en el puerto 8000, `/tasks`, `/docs` y `/openapi.json` respondieron 200, crear una tarea dio 201 y consultarla, 200. Las 582 pruebas pasaron y `mypy` no dio errores.
+    - No comprobado: Windows ni `/docs` en un navegador.
+  - `criticator` (`final`, sobre `5d1307f`): APTO CON RIESGOS, sin BLOQUEANTE. Los cinco criterios de la rúbrica en OK y sin preguntas abiertas.
+    - R1, RIESGO RÚBRICA, aceptado por el humano el 2026-12-30 sin cambios: `POST /tasks` y `PUT /tasks/{id}` pueden responder 409 por el estado completado. Hace falta `parent_id`, así que no ocurre usando solo los campos del enunciado.
+    - S1, SUGERENCIA, aceptada: el comando del .zip de la spec no lleva prefijo, y CA-82 pide la carpeta del proyecto. No se reabre la spec: el .zip se generará con `git archive --format=zip --prefix=proyecto/`.
+    - S2, SUGERENCIA, resuelta en este cierre: los avisos para el sprint 5 de `docs/backlog.md` hablaban en futuro de cosas ya hechas.
+    - S3, SUGERENCIA, aceptada: el `README.md` incluye en la estructura del proyecto una fila sobre `AGENTS.md`, `CLAUDE.md` y `.claude/`.
+- **Pendiente de la entrega:** CA-82 y CA-84 no están comprobados con el .zip definitivo. Se comprueban cuando se genere desde la etiqueta `cierre-05`, después de unir la rama con `main`.
+- **Deuda técnica:** aceptada por el humano sin cambios, y no genera historias nuevas:
+  - La deuda menor de la decisión 8 de este sprint, que incluye los límites aceptados en el sprint 04.
+  - Los cuatro límites conocidos de la decisión 7, anotados en la spec.
 - **Qué ha funcionado:**
-- **Qué cambiar en el próximo sprint:**
+  - Decidir los detalles visibles antes de aprobar el sprint, como pedía la lección del sprint 04. Solo quedó por precisar un caso de `PUT`, que se resolvió al revisar el borrador de la spec (decisión 11).
+  - Probar la instalación en una copia limpia antes de la entrega, y no solo en el entorno de trabajo.
+- **Qué cambiar en el próximo sprint:** nada; es el `último sprint`.

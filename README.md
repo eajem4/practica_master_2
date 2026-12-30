@@ -257,6 +257,7 @@ Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repi
 | `db/tareas.json` | Fichero de datos |
 | `tests/` | Pruebas con pytest |
 | `docs/` | Enunciado, historias, sprints y especificación |
+| `AGENTS.md`, `CLAUDE.md` y `.claude/` | Instrucciones del equipo de agentes |
 
 ## Pruebas
 

@@ -27,10 +27,10 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-17 | Ver el progreso | Media | M | Terminada (sprint 04) |
 | HU-18 | Ver el árbol | Media | M | Terminada (sprint 04) |
 | HU-19 | Ver el resumen de carga de trabajo | Media | S | Terminada (sprint 04) |
-| HU-20 | Controlar el estado completado | Media | M | En sprint 05 |
-| HU-21 | Completar todo de una vez | Media | S | En sprint 05 |
-| HU-22 | Crear varias subtareas a la vez | Media | M | En sprint 05 |
-| HU-23 | Duplicar una tarea | Media | M | En sprint 05 |
+| HU-20 | Controlar el estado completado | Media | M | Terminada (sprint 05) |
+| HU-21 | Completar todo de una vez | Media | S | Terminada (sprint 05) |
+| HU-22 | Crear varias subtareas a la vez | Media | M | Terminada (sprint 05) |
+| HU-23 | Duplicar una tarea | Media | M | Terminada (sprint 05) |
 
 Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
 
@@ -430,13 +430,13 @@ Aviso de la propuesta para el arquitecto: esta ruta debe registrarse antes que `
 
 ### Avisos para planificar el sprint 5
 
-Vienen de la auditoría final del sprint 04 (2026-12-30). No son criterios nuevos.
+Venían de la auditoría final del sprint 04 (2026-12-30). **Resueltos en el sprint 05**, salvo la comprobación del .zip definitivo:
 
-- **Dudas resueltas:** el humano decidió el 2026-12-30 los detalles visibles que faltaban en HU-20 a HU-23. Están en sus criterios. El mismo día confirmó el orden de los identificadores de HU-23-C8 y que el sprint 5 es el `último sprint`.
-- **Datos de ejemplo que dejarán de ser válidos:** el "Trabajo de ejemplo" de la spec (sección 7), que también usa `tests/utilidades.py`, crea una tarea sin completar dentro de una completada, y HU-20-C3 lo rechazará. CA-245, CA-246, CA-253 y CA-267 tendrán que declararse `Modificado`. Opción más sencilla según el `criticator`: cargar ese ejemplo desde un fichero, que HU-20-C7 permite.
-- **Uso simultáneo:** el humano decidió el 2026-12-30 que haya una prueba con varias listas creadas a la vez (HU-22-C11). Además, HU-21 a HU-23 cambian varias tareas a la vez: la spec debe exigir un solo guardado dentro del cerrojo.
-- **Contenido de `/docs`:** CA-195 tendrá que declararse `Modificado`, porque exige exactamente diez operaciones y HU-21 a HU-23 añaden tres. CA-197 también: enumera los textos de los 409 de `POST /tasks` y `PUT /tasks/{id}`, y la sección 5.9 de la spec exige que aparezcan todos. HU-20 añade "La tarea padre está completada" a los dos y "La tarea tiene descendientes sin completar" al `PUT`. Como CA-197 solo pide que la respuesta "contenga" los textos actuales, su prueba seguiría en verde sin comprobar los nuevos.
-- **Es el `último sprint`:** hay que comprobar los cinco criterios de la rúbrica, el arranque con `fastapi dev` desde una copia limpia y el .zip (CA-77 a CA-84).
+- **Detalles visibles de HU-20 a HU-23:** decididos por el humano el 2026-12-30. Están en sus criterios.
+- **Datos de ejemplo que dejaban de ser válidos con HU-20-C3:** CA-245, CA-246, CA-253 y CA-267 se declararon `Modificado`, y el "Trabajo de ejemplo" se carga desde un fichero.
+- **Uso simultáneo:** hay una prueba con varias listas creadas a la vez (HU-22-C11), y la spec exige un solo guardado para HU-21 a HU-23; la advertencia de hacerlo dentro del cerrojo está en las tareas del sprint 05.
+- **Contenido de `/docs`:** CA-195 y CA-197 se declararon `Modificado`, con las trece operaciones y los textos nuevos de los 409.
+- **Entrega:** comprobados los cinco criterios de la rúbrica y el arranque con `fastapi dev` desde una copia limpia. **Pendiente:** repetir CA-82 y CA-84 con el .zip definitivo, que se genera desde la etiqueta `cierre-05` (ver el cierre en `docs/sprints/sprint-05.md`).
 
 ### HU-20 — Controlar el estado completado
 
