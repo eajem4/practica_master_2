@@ -93,7 +93,7 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 
 ### S4-T05 — Ver el árbol
 
-- **Qué:** añadir `GET /tasks/{id}/tree` (sección 5.11), con las tareas leídas dentro del cerrojo o sobre una copia. Si el modelo del árbol hereda de `Task`, no debe heredar su ejemplo, que no tiene `subtasks`; si lleva uno propio, sin valores `null`, porque FastAPI los elimina.
+- **Qué:** añadir `GET /tasks/{id}/tree` (sección 5.11), con las tareas leídas dentro del cerrojo o sobre una copia. Si el modelo del árbol hereda de `Task`, no debe heredar su ejemplo, que no tiene `subtasks`; si lleva uno propio, con `subtasks` y sin valores `null`, porque FastAPI los elimina.
 - **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican)
 - **Criterios:** CA-257, CA-258, CA-259, CA-260, CA-261, CA-262, CA-263, CA-264, CA-265
 - **Hecho cuando:** pasan los tests de CA-257 a CA-265, y los de las tareas anteriores y los sprints 1 a 3 siguen en verde, salvo CA-195.
