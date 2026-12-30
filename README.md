@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, y dividirlas en subtareas. Todo se guarda en un fichero JSON.
+API REST hecha con FastAPI para gestionar tareas de trabajo. Permite crear, consultar, listar, modificar y eliminar tareas, dividirlas en subtareas, buscarlas con filtros y ver cuánto se ha avanzado. Todo se guarda en un fichero JSON.
 
 ## Requisitos
 
@@ -33,12 +33,15 @@ La API queda disponible en http://127.0.0.1:8000 y la documentación interactiva
 |---|---|---|
 | `POST /tasks` | Crea una tarea | 201 con la tarea creada |
 | `GET /tasks/{id}` | Consulta una tarea | 200 con la tarea |
-| `GET /tasks` | Lista todas las tareas, también las subtareas, por orden de `id` | 200 con la lista, vacía si no hay tareas |
+| `GET /tasks` | Lista las tareas, también las subtareas, por orden de `id`; admite [filtros](#filtros) | 200 con la lista, vacía si no hay ninguna |
+| `GET /tasks/summary` | Resume las tareas y las horas por estado y por persona | 200 con el resumen |
 | `PUT /tasks/{id}` | Sustituye todos los datos de una tarea, salvo su `id` | 200 con la tarea modificada |
 | `DELETE /tasks/{id}` | Elimina de forma definitiva una tarea sin subtareas | 204 sin contenido |
 | `DELETE /tasks/{id}?cascade=true` | Elimina una tarea y todas las que cuelgan de ella | 204 sin contenido |
 | `GET /tasks/{id}/subtasks` | Lista las subtareas directas de una tarea, por orden de `id` | 200 con la lista, vacía si no tiene subtareas |
 | `GET /tasks/{id}/ancestors` | Muestra de qué tareas cuelga, desde la principal hasta su padre | 200 con la lista, vacía si es una tarea principal |
+| `GET /tasks/{id}/progress` | Muestra cuánto se ha avanzado en una tarea y cuántas horas quedan | 200 con el progreso |
+| `GET /tasks/{id}/tree` | Muestra una tarea con todas sus subtareas anidadas | 200 con el árbol |
 
 En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto. El `id` de una tarea eliminada no se vuelve a usar.
 
@@ -52,10 +55,12 @@ En `PUT`, los campos opcionales que no se envían vuelven a su valor por defecto
 | `priority` | `baja`, `media`, `alta` o `bloqueante` | `"media"` |
 | `effort_hours` | Horas estimadas: 0 o más, admite decimales | `0` |
 | `status` | `pendiente`, `en progreso`, `en revisión` o `completada` | `"pendiente"` |
-| `assigned_to` | Persona asignada | `null` |
+| `assigned_to` | Persona asignada, o `null` si no hay ninguna | `null` |
 | `parent_id` | `id` de la tarea padre, o `null` si es una tarea principal | `null` |
 
 `effort_hours` también se puede enviar como texto con punto decimal, por ejemplo `"2.5"`; se guarda como número. Los campos desconocidos se ignoran.
+
+`assigned_to` se guarda sin los espacios del principio y del final. Un nombre vacío o formado solo por espacios se guarda como `null`: la tarea queda sin asignar.
 
 ### Subtareas
 
@@ -70,6 +75,75 @@ curl -X POST http://127.0.0.1:8000/tasks \
 - **Mover:** un `PUT` con otro `parent_id` cambia la tarea de padre, junto con todo lo que cuelga de ella. Si no se envía `parent_id`, la tarea pasa a ser principal.
 - **Límites:** hay 10 niveles como máximo, contando la tarea principal, y una tarea no puede colgar de sí misma ni de sus descendientes.
 - **Eliminar:** una tarea con subtareas solo se elimina con `cascade=true`, que borra también todas sus descendientes. Sin ese parámetro se responde 409 y no se borra nada.
+
+### Filtros
+
+`GET /tasks` admite estos parámetros. Si se envían varios, devuelve las tareas que los cumplen todos:
+
+| Parámetro | Qué tareas devuelve |
+|---|---|
+| `status` | Las que están en ese estado |
+| `priority` | Las que tienen esa prioridad |
+| `assigned_to` | Las de esa persona, con el nombre completo; si se envía vacío, las que están sin asignar |
+| `root` | Con `true`, solo las tareas principales; con `false` no se filtra |
+| `q` | Las que contienen ese texto en el título; vacío no filtra |
+
+Si un parámetro se repite, solo cuenta el último valor.
+
+Por ejemplo, las tareas pendientes de José que hablan de un contrato:
+
+```bash
+curl -G http://127.0.0.1:8000/tasks \
+  --data-urlencode "status=pendiente" \
+  --data-urlencode "assigned_to=José" \
+  --data-urlencode "q=contrato"
+```
+
+En `assigned_to` y en `q` no importan las mayúsculas ni los acentos: `jose` encuentra también las tareas de `José`. La ñ sí es una letra distinta: `Pena` no encuentra las de `Peña`.
+
+### Progreso, árbol y resumen
+
+**Progreso.** `GET /tasks/1/progress`, para una tarea de 2.5 horas pendiente con dos subtareas, una completada de 1 hora y otra pendiente de 1.5:
+
+```json
+{
+  "total_descendants": 2,
+  "descendants_by_status": {
+    "pendiente": 1,
+    "en progreso": 0,
+    "en revisión": 0,
+    "completada": 1
+  },
+  "completed_percentage": 50.0,
+  "total_hours": 5.0,
+  "pending_hours": 4.0
+}
+```
+
+- El recuento y el porcentaje incluyen las subtareas de todos los niveles, pero no la propia tarea. Las horas sí la incluyen.
+- El porcentaje no llega a 100 mientras quede alguna subtarea sin completar. Si la tarea no tiene subtareas, es 100 si está completada y 0 si no.
+
+**Árbol.** `GET /tasks/1/tree` devuelve la tarea con sus campos y, en `subtasks`, sus subtareas directas. Cada una lleva a su vez las suyas, o una lista vacía si no tiene.
+
+**Resumen.** `GET /tasks/summary` cuenta todas las tareas, también las subtareas y las completadas. Con las tres tareas anteriores, si las dos subtareas son de Ana:
+
+```json
+{
+  "by_status": {
+    "pendiente": {"tasks": 2, "hours": 4.0},
+    "en progreso": {"tasks": 0, "hours": 0.0},
+    "en revisión": {"tasks": 0, "hours": 0.0},
+    "completada": {"tasks": 1, "hours": 1.0}
+  },
+  "by_person": [
+    {"tasks": 2, "hours": 2.5, "assigned_to": "Ana"},
+    {"tasks": 1, "hours": 2.5, "assigned_to": null}
+  ]
+}
+```
+
+- Las personas salen por orden alfabético. El último grupo, con `null`, es siempre el de las tareas sin asignar.
+- Un nombre escrito con distintas mayúsculas o acentos cuenta como una sola persona, igual que en los filtros. Se muestra como en su tarea de `id` más bajo.
 
 ### Ejemplo
 
@@ -101,7 +175,7 @@ Respuesta:
 | 400 | El cuerpo de la petición no está en UTF-8 |
 | 404 | No existe ninguna tarea con ese `id` |
 | 409 | La tarea que se quiere eliminar tiene subtareas, se superan los 10 niveles o una tarea colgaría de sí misma o de una descendiente |
-| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe, el `id` de la ruta no es un número entero o el valor de `cascade` no es válido |
+| 422 | Falta `title`, algún dato no es válido, la tarea padre no existe, el `id` de la ruta no es un número entero o el valor de `cascade`, `status`, `priority` o `root` no es válido |
 | 500 | El cambio no se ha podido guardar; las tareas quedan como estaban |
 
 Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{"title": "Revisar contrato", "priority": "urgente"}`:
@@ -122,7 +196,7 @@ Los errores 422 indican en `loc` cada dato incorrecto. Por ejemplo, al enviar `{
 
 Las tareas se guardan en `db/tareas.json` con cada cambio y se cargan al arrancar la aplicación, así que se conservan al reiniciarla. Si el fichero no existe, la aplicación arranca sin tareas y lo crea al guardar la primera.
 
-Los ficheros guardados antes de que existieran las subtareas también se cargan: sus tareas quedan como principales.
+Los ficheros guardados antes de que existieran las subtareas también se cargan: sus tareas quedan como principales. Si algún nombre tiene espacios al principio o al final, se quitan al cargarlo, y el fichero se corrige con el siguiente cambio.
 
 Si el fichero está dañado, contiene datos no válidos o las relaciones entre tareas no son correctas (un padre que no existe, un ciclo o más de 10 niveles), la aplicación no arranca, para no perder las tareas, y deja el fichero como estaba. El motivo aparece en la consola, al final del error:
 
@@ -139,9 +213,10 @@ Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repi
 | Ruta | Contenido |
 |---|---|
 | `app/main.py` | Punto de entrada: crea la aplicación, registra las rutas y carga las tareas al arrancar |
-| `app/models.py` | Modelos Pydantic de la tarea y sus validaciones |
+| `app/models.py` | Modelos Pydantic de la tarea, el progreso, el árbol y el resumen, con sus validaciones |
 | `app/routers/tareas.py` | Endpoints de `/tasks` |
-| `app/storage.py` | Tareas en memoria, carga y guardado en JSON |
+| `app/storage.py` | Tareas en memoria, filtros y cálculos, carga y guardado en JSON |
+| `app/textos.py` | Comparación y orden de nombres y textos |
 | `db/tareas.json` | Fichero de datos |
 | `tests/` | Pruebas con pytest |
 | `docs/` | Enunciado, historias, sprints y especificación |
@@ -154,9 +229,19 @@ Para volver a arrancar, detén `fastapi dev` con Ctrl+C, corrige ese dato y repi
 
 Las pruebas usan un fichero temporal y no modifican `db/tareas.json`. En Windows se omiten las que simulan un fallo al guardar.
 
+## Metodología
+
+El proyecto combina tres prácticas:
+
+- **Agile:** el trabajo avanza en sprints pequeños, y cada uno termina con una versión que funciona. Las historias de usuario, con sus criterios de aceptación, están en `docs/backlog.md`, y el objetivo y el cierre de cada sprint, en `docs/sprints/`.
+- **SDD (desarrollo guiado por especificación):** antes de programar, el comportamiento se describe en `docs/spec.md`, una única especificación que crece con cada sprint. Todo cambio de comportamiento pasa primero por ella.
+- **TDD (desarrollo guiado por pruebas):** las pruebas se escriben a partir de la especificación y antes que el código. Primero fallan, después se programa hasta que pasan y, por último, se mejora el código sin cambiar lo que hace.
+
+Cada criterio se puede seguir de principio a fin: historia (`HU`), criterio de aceptación en la especificación (`CA`), tarea del sprint, prueba y código. El nombre de cada prueba incluye el `CA` que comprueba.
+
 ## Uso de asistentes de IA
 
-El proyecto se desarrolla con **Claude Code**, por sprints y con un equipo de agentes que se lanzan a mano y en orden: historias de usuario, especificación, revisión, pruebas, código, refactor y auditoría. Una persona revisa el resultado de cada paso y aprueba los sprints y la especificación antes de seguir.
+El proyecto se desarrolla con **Claude Code** y un equipo de agentes que se lanzan a mano y en orden: historias de usuario, especificación, revisión, pruebas, código, refactor y auditoría. Una persona revisa el resultado de cada paso y aprueba los sprints y la especificación antes de seguir.
 
 Algunos prompts representativos:
 
