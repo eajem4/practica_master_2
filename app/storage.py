@@ -6,12 +6,14 @@ las tareas: padres que existen, sin ciclos y con un máximo de niveles.
 """
 
 import json
+from fractions import Fraction
 from pathlib import Path
 from threading import Lock
+from typing import get_args
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app.models import Task, TaskCreate, recortar_persona
+from app.models import Estado, Progreso, Task, TaskCreate, recortar_persona
 from app.textos import normalizar
 
 RUTA_DB: Path = Path("db/tareas.json")
@@ -331,6 +333,45 @@ def listar_ruta(id: int) -> list[Task] | None:
             return None
         ascendentes = calcular_linea(id)[1:]
         return [tareas[ascendente] for ascendente in reversed(ascendentes)]
+
+
+def sumar_horas(lista):
+    return float(sum(Fraction(str(tarea.effort_hours)) for tarea in lista))
+
+
+def calcular_porcentaje(completadas, total):
+    decimas = (2000 * completadas + total) // (2 * total)
+    if completadas < total:
+        decimas = min(decimas, 999)
+    return decimas / 10
+
+
+def calcular_progreso(id):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        tarea = tareas[id]
+        niveles = calcular_rama(id)[1:]
+        descendientes = [tareas[d] for nivel in niveles for d in nivel]
+    por_estado = {estado: 0 for estado in get_args(Estado)}
+    for descendiente in descendientes:
+        por_estado[descendiente.status] += 1
+    if descendientes:
+        porcentaje = calcular_porcentaje(
+            por_estado["completada"], len(descendientes)
+        )
+    else:
+        porcentaje = 100 if tarea.status == "completada" else 0
+    rama = [tarea, *descendientes]
+    return Progreso(
+        total_descendants=len(descendientes),
+        descendants_by_status=por_estado,
+        completed_percentage=porcentaje,
+        total_hours=sumar_horas(rama),
+        pending_hours=sumar_horas(
+            t for t in rama if t.status != "completada"
+        ),
+    )
 
 
 def crear(datos: TaskCreate) -> Task:

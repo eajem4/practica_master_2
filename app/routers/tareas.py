@@ -1,7 +1,7 @@
 """Endpoints de tareas (`/tasks`).
 
-Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas
-y de su ruta.
+Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
+de su ruta y de su progreso.
 """
 
 import logging
@@ -11,7 +11,14 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from app import storage
-from app.models import Estado, Prioridad, RespuestaError, Task, TaskCreate
+from app.models import (
+    Estado,
+    Prioridad,
+    Progreso,
+    RespuestaError,
+    Task,
+    TaskCreate,
+)
 
 router: APIRouter = APIRouter(prefix="/tasks", tags=["tareas"])
 registro: logging.Logger = logging.getLogger(__name__)
@@ -294,6 +301,19 @@ def listar_ruta(id: IdTarea) -> list[Task]:
     if ruta is None:
         raise error_no_encontrada()
     return ruta
+
+
+@router.get(
+    "/{id}/progress",
+    response_model=Progreso,
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def consultar_progreso(id: IdTarea):
+    progreso = storage.calcular_progreso(id)
+    if progreso is None:
+        raise error_no_encontrada()
+    return progreso
 
 
 @router.put(

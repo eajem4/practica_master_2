@@ -166,6 +166,14 @@ class Task(TaskCreate):
     )
 
 
+class Progreso(BaseModel):
+    total_descendants: int
+    descendants_by_status: dict[Estado, int]
+    completed_percentage: float
+    total_hours: float
+    pending_hours: float
+
+
 class RespuestaError(BaseModel):
     """Cuerpo de las respuestas de error, salvo las 422."""
 
