@@ -1,7 +1,7 @@
 """Endpoints de tareas (`/tasks`).
 
-Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas
-y de su ruta.
+Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
+de su ruta, de su progreso y de su árbol. También da el resumen de todas.
 """
 
 import logging
@@ -11,7 +11,16 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from app import storage
-from app.models import RespuestaError, Task, TaskCreate
+from app.models import (
+    Arbol,
+    Estado,
+    Prioridad,
+    Progreso,
+    RespuestaError,
+    Resumen,
+    Task,
+    TaskCreate,
+)
 
 router: APIRouter = APIRouter(prefix="/tasks", tags=["tareas"])
 registro: logging.Logger = logging.getLogger(__name__)
@@ -197,6 +206,24 @@ def crear_tarea(datos: TaskCreate) -> Task:
         raise error_al_guardar(NO_GUARDADA) from error
 
 
+# Va antes que /{id}: si no, "summary" se tomaría como un id y daría 422.
+@router.get(
+    "/summary",
+    response_model=Resumen,
+    status_code=status.HTTP_200_OK,
+)
+def consultar_resumen() -> Resumen:
+    """Devuelve cuántas tareas y horas hay por estado y por persona.
+
+    Cuenta todas las tareas, principales y subtareas. El último grupo de
+    personas es siempre el de las tareas sin asignar.
+    \f
+    Returns:
+        El resumen de todas las tareas.
+    """
+    return storage.calcular_resumen()
+
+
 @router.get(
     "/{id}",
     response_model=Task,
@@ -223,15 +250,59 @@ def consultar_tarea(id: IdTarea) -> Task:
 
 
 @router.get("", response_model=list[Task], status_code=status.HTTP_200_OK)
-def listar_tareas() -> list[Task]:
-    """Devuelve todas las tareas en orden creciente de identificador.
+def listar_tareas(
+    # El alias mantiene `status` en la API sin tapar el `status` de FastAPI.
+    estado: Annotated[
+        Estado | None,
+        Query(
+            alias="status", description="Estado que deben tener las tareas."
+        ),
+    ] = None,
+    priority: Annotated[
+        Prioridad | None,
+        Query(description="Prioridad que deben tener las tareas."),
+    ] = None,
+    assigned_to: Annotated[
+        str | None,
+        Query(
+            description=(
+                "Nombre completo de la persona asignada, sin distinguir "
+                "mayúsculas ni acentos; la ñ sí se distingue de la n. Vacío "
+                "o en blanco: las tareas sin asignar."
+            )
+        ),
+    ] = None,
+    root: Annotated[
+        bool,
+        Query(description="Si se devuelven solo las tareas principales."),
+    ] = False,
+    q: Annotated[
+        str | None,
+        Query(
+            description=(
+                "Texto que debe contener el título, sin distinguir "
+                "mayúsculas ni acentos; la ñ sí se distingue de la n. Vacío: "
+                "no se filtra."
+            )
+        ),
+    ] = None,
+) -> list[Task]:
+    """Devuelve las tareas que cumplen todos los filtros, en orden de id.
+
+    Sin filtros, devuelve todas las tareas.
     \f
+    Args:
+        estado: Estado que deben tener; `None` para no filtrar.
+        priority: Prioridad que deben tener; `None` para no filtrar.
+        assigned_to: Persona asignada; en blanco, las tareas sin asignar;
+            `None` para no filtrar.
+        root: Si se devuelven solo las tareas principales.
+        q: Texto que debe contener el título; vacío o `None` para no filtrar.
+
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    # Con el cerrojo, para no ver a medias una eliminación en cascada.
-    with storage.cerrojo:
-        return list(storage.tareas.values())
+    return storage.listar(estado, priority, assigned_to, root, q)
 
 
 @router.get(
@@ -280,6 +351,60 @@ def listar_ruta(id: IdTarea) -> list[Task]:
     if ruta is None:
         raise error_no_encontrada()
     return ruta
+
+
+@router.get(
+    "/{id}/progress",
+    response_model=Progreso,
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def consultar_progreso(id: IdTarea) -> Progreso:
+    """Devuelve el progreso de una tarea: recuento, porcentaje y horas.
+
+    El recuento y el porcentaje son de sus descendientes; las horas incluyen
+    también las de la propia tarea. Sin subtareas, el porcentaje es 100 si la
+    tarea está completada y 0 si no.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El progreso de la tarea.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id.
+    """
+    progreso = storage.calcular_progreso(id)
+    if progreso is None:
+        raise error_no_encontrada()
+    return progreso
+
+
+@router.get(
+    "/{id}/tree",
+    response_model=Arbol,
+    status_code=status.HTTP_200_OK,
+    responses=ERROR_NO_ENCONTRADA,
+)
+def consultar_arbol(id: IdTarea) -> Arbol:
+    """Devuelve una tarea con todas sus descendientes anidadas.
+
+    Cada tarea lleva en `subtasks` sus subtareas directas, en orden de id.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El árbol que empieza en la tarea pedida.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id.
+    """
+    arbol = storage.construir_arbol(id)
+    if arbol is None:
+        raise error_no_encontrada()
+    return arbol
 
 
 @router.put(

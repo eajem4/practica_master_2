@@ -23,10 +23,10 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-13 | Conservar la jerarquía al reiniciar | Alta | M | Terminada (sprint 03) |
 | HU-14 | Ver las subtareas y la ruta | Alta | S | Terminada (sprint 03) |
 | HU-15 | Eliminar en cascada | Alta | M | Terminada (sprint 03) |
-| HU-16 | Filtrar el listado | Media | M | Pendiente |
-| HU-17 | Ver el progreso | Media | M | Pendiente |
-| HU-18 | Ver el árbol | Media | M | Pendiente |
-| HU-19 | Ver el resumen de carga de trabajo | Media | S | Pendiente |
+| HU-16 | Filtrar el listado | Media | M | Terminada (sprint 04) |
+| HU-17 | Ver el progreso | Media | M | Terminada (sprint 04) |
+| HU-18 | Ver el árbol | Media | M | Terminada (sprint 04) |
+| HU-19 | Ver el resumen de carga de trabajo | Media | S | Terminada (sprint 04) |
 | HU-20 | Controlar el estado completado | Media | M | Pendiente |
 | HU-21 | Completar todo de una vez | Media | S | Pendiente |
 | HU-22 | Crear varias subtareas a la vez | Media | M | Pendiente |
@@ -112,7 +112,7 @@ Como usuario, quiero que se rechacen los datos no válidos al crear una tarea pa
 - **HU-04-C3:** se aceptan horas de esfuerzo decimales, como 1.5, y también 0; si son negativas, como -1, la tarea se rechaza.
 - **HU-04-C4:** si un dato no es del tipo esperado, por ejemplo "muchas" o `true` como horas de esfuerzo, la tarea se rechaza. La única excepción son las horas escritas como texto (HU-04-C11). Un dato con valor `null` también se rechaza, con dos excepciones: la persona asignada, que con `null` queda sin asignar, y la tarea padre, que con `null` deja la tarea como principal (HU-11-C2).
 - **HU-04-C5:** cuando una tarea se rechaza, la respuesta indica cada dato incorrecto, sin repetir el valor recibido (P-10), la lista de tareas queda como estaba y no se gasta ningún identificador.
-- **HU-04-C6:** si el título está vacío o formado solo por espacios en blanco, incluidos tabuladores y saltos de línea, la tarea se rechaza. Los textos válidos se guardan como se envían, sin recortar espacios: el título `" A "` se guarda como `" A "`.
+- **HU-04-C6:** si el título está vacío o formado solo por espacios en blanco, incluidos tabuladores y saltos de línea, la tarea se rechaza. Los textos válidos se guardan como se envían, sin recortar espacios: el título `" A "` se guarda como `" A "`. Desde el sprint 04 hay una excepción, la persona asignada (HU-16-C11).
 - **HU-04-C7:** si envío un identificador al crear, por ejemplo el 50, se ignora: la tarea se crea con el que le corresponde según el sistema. También se ignora, y no se guarda, cualquier dato que no sea de la tarea.
 - **HU-04-C8:** si un texto (título, descripción o persona asignada) contiene caracteres Unicode no válidos, por ejemplo `"\ud800"`, la tarea se rechaza y se indica qué dato es incorrecto.
 - **HU-04-C9:** si las horas de esfuerzo no son un número finito, por ejemplo `1e999`, la tarea se rechaza, igual que con horas negativas.
@@ -128,7 +128,7 @@ Como usuario, quiero que se rechacen los datos no válidos al crear una tarea pa
 Como usuario, quiero que mis tareas sigan ahí cuando se reinicia la aplicación para no tener que volver a crearlas.
 
 **Criterios**
-- **HU-05-C1:** si creo dos tareas y se reinicia la aplicación, las dos siguen en la lista con los mismos datos, incluidos los acentos. La lista sale en orden creciente de identificador aunque el fichero esté desordenado. Al cargar, un dato opcional que falte toma su valor por defecto, unas horas escritas como texto válido pasan a número y un dato que no sea de la tarea se ignora y desaparece del fichero la siguiente vez que se guarda. Arrancar y consultar no cambian el fichero.
+- **HU-05-C1:** si creo dos tareas y se reinicia la aplicación, las dos siguen en la lista con los mismos datos, incluidos los acentos. La lista sale en orden creciente de identificador aunque el fichero esté desordenado. Al cargar, un dato opcional que falte toma su valor por defecto, unas horas escritas como texto válido pasan a número y un dato que no sea de la tarea se ignora y desaparece del fichero la siguiente vez que se guarda. Desde el sprint 04, también se corrige el nombre de la persona asignada: se quitan los espacios del principio y del final y, si queda vacío, la tarea pasa a estar sin asignar (HU-16-C12). Arrancar y consultar no cambian el fichero.
 - **HU-05-C2:** si antes de reiniciar la última tarea creada era la 2, la siguiente que creo recibe el 3.
 - **HU-05-C3:** si todavía no existe el fichero de datos, la aplicación arranca con la lista vacía y permite crear tareas. El fichero no se crea hasta que se guarda la primera tarea; si ese guardado falla, sigue sin existir.
 - **HU-05-C4:** si el fichero de datos existe pero no se puede leer, porque está dañado o su contenido no tiene la forma esperada (por ejemplo, un identificador repetido), la aplicación no arranca, muestra el mensaje `No se ha podido cargar <ruta>: <motivo>` (P-12) y deja el fichero como estaba.
@@ -344,17 +344,26 @@ Bloque 4, sprint 4 (propuesta 4.3).
 Como usuario, quiero filtrar el listado para encontrar pronto las tareas que me interesan.
 
 **Criterios**
-- **HU-16-C1:** puedo filtrar por estado (`status`), por prioridad (`priority`) y por persona asignada (`assigned_to`): si pido el estado `pendiente`, veo solo las tareas pendientes. La persona debe coincidir exactamente: con "Ana" no aparecen las tareas de "Ana María".
-- **HU-16-C2:** puedo pedir solo las tareas principales (`root=true`). Con `root=false` no se filtra, como si no se enviara.
-- **HU-16-C3:** puedo buscar un texto en el título (`q`): con "informe" aparece "Preparar informe". No se distinguen mayúsculas ni acentos: con "revision" aparece "Revisión". La ñ sí se distingue de la n: con "ano" no aparece "año".
+- **HU-16-C1:** puedo filtrar por estado (`status`), por prioridad (`priority`) y por persona asignada (`assigned_to`): si pido el estado `pendiente`, veo solo las tareas pendientes. La persona se compara con el nombre completo, según C8: con "Ana" no aparecen las tareas de "Ana María".
+- **HU-16-C2:** puedo pedir solo las tareas principales (`root=true`). Con `root=false` no se filtra, como si no se enviara. Se admiten los mismos valores que en `cascade` (P-18, HU-15-C7): por ejemplo, `1` y `yes` equivalen a `true`, y `0` y `no`, a `false`.
+- **HU-16-C3:** puedo buscar un texto en el título (`q`): con "informe" aparece "Preparar informe". No se distinguen mayúsculas, acentos ni diéresis: con "revision" aparece "Revisión" y con "pinguino", "pingüino". La ñ sí se distingue de la n: con "ano" no aparece "año". Es la única excepción: las demás marcas, como la de la ç o la de la ã, se tratan como un acento. Los espacios cuentan: con "informe " (con un espacio al final) no aparece "Preparar informe". Si `q` está vacío, no se filtra.
 - **HU-16-C4:** si combino filtros, veo solo las tareas que los cumplen todos.
 - **HU-16-C5:** el resultado es una lista plana en orden creciente de identificador. Si ninguna tarea cumple los filtros, la lista está vacía.
 - **HU-16-C6:** sin filtros, veo todas las tareas, como hasta ahora.
-- **HU-16-C7:** si el estado o la prioridad no son válidos, por ejemplo "cancelada" o "urgente", la petición se rechaza (422).
+- **HU-16-C7:** si el estado, la prioridad o `root` no son válidos, por ejemplo "cancelada", "urgente" o "abc", la petición se rechaza (422). También si cualquiera de los tres se envía vacío.
+- **HU-16-C8:** al comparar personas no se distinguen mayúsculas, acentos ni diéresis: con "jose" aparecen las tareas de "José", "Jose" y "JOSE", cada una con sus propias mayúsculas y acentos, pero no las de "José Luis". La ñ sí se distingue de la n: con "Pena" no aparecen las de "Peña". Es la única excepción: las demás marcas se tratan como un acento, y con "Conceicao" aparecen las de "Conceição". Los espacios del principio y del final no cuentan: con "Ana " (con un espacio al final) aparecen las de "Ana". Los interiores sí: con "JoséLuis" no aparecen las de "José Luis".
+- **HU-16-C9:** si `assigned_to` se envía vacío o formado solo por espacios, veo solo las tareas sin asignar.
+- **HU-16-C10:** un filtro que no existe, por ejemplo `estado=pendiente`, se ignora, como si no se enviara.
+- **HU-16-C11:** al crear y al modificar una tarea, la persona asignada se guarda sin espacios al principio ni al final: `" Ana "` se guarda y se devuelve como `"Ana"`. Los espacios interiores se mantienen: `" Ana María "` pasa a ser `"Ana María"`. Un nombre vacío (`""`) o formado solo por espacios, como `"   "`, se guarda como sin asignar (`null`). También cuentan como espacios los tabuladores y los saltos de línea, como en el título (HU-04-C6), y vale igual al comparar (C8 y C9). El título y la descripción se siguen guardando como se envían.
+- **HU-16-C12:** al arrancar, la regla de C11 se aplica a las tareas ya guardadas: si en el fichero la tarea 1 es de `" Ana "`, la 2 de `""` y la 3 de `"   "`, la aplicación arranca, la 1 se muestra asignada a `"Ana"` y la 2 y la 3, sin asignar. Arrancar y consultar no cambian el fichero: se actualiza con el siguiente cambio que se guarde.
+- **HU-16-C13:** si un filtro se repite, cuenta solo el último: con `status=pendiente&status=completada` veo solo las tareas completadas.
 
-**Choca con:** ninguna RN ni P, pero sí con "Fuera de alcance" (sección 2 de la spec): "Buscar o filtrar tareas". El humano aprobó el 2026-12-29 quitarlo de esa lista; gestionar usuarios o permisos sigue fuera
-**Datos ya guardados:** no afecta; solo se leen
-**Dudas:** ninguna; el humano decidió el 2026-12-29 lo que precisan C1, C2 y C3
+**Choca con:** el humano aprobó estos cambios:
+- "Fuera de alcance" (sección 2 de la spec): "Buscar o filtrar tareas" sale de esa lista (2026-12-29). Gestionar usuarios o permisos sigue fuera.
+- HU-04-C6 y la sección 4 de la spec: "Los textos se guardan como se envían, sin recortar espacios". C11 añade la excepción de la persona asignada (2026-12-30). El arquitecto cambia la sección 4 y CA-97, que pasa a `Modificado`: hoy espera que `" Ana "` se conserve con sus espacios.
+
+**Datos ya guardados:** los filtros solo leen y el formato del fichero no cambia. Los ficheros actuales se siguen cargando; los nombres con espacios alrededor, vacíos o de solo espacios se corrigen al cargar (C12)
+**Dudas:** ninguna; el humano decidió el 2026-12-29 y el 2026-12-30 lo que precisan los criterios. C8 sustituye a la coincidencia exacta que decía antes C1
 
 Depende de HU-11.
 
@@ -365,15 +374,16 @@ Bloque 4, sprint 4 (propuesta 4.1).
 Como usuario, quiero ver el progreso de una tarea para saber cuánto trabajo queda.
 
 **Criterios**
-- **HU-17-C1:** al consultar el progreso (`GET /tasks/{id}/progress`), veo cuántas descendientes tiene la tarea, de cualquier nivel, en total y por cada estado.
-- **HU-17-C2:** veo las horas totales y las horas pendientes, contando las de la propia tarea y las de sus descendientes: si la tarea tiene 2 horas y sus dos subtareas 3 y 1.5, las totales son 6.5. Las pendientes son las de todas las tareas sin completar, no solo las del estado `pendiente`: si solo está completada la subtarea de 3 horas, son 3.5.
-- **HU-17-C3:** veo el porcentaje completado, redondeado a un decimal. Si la tarea tiene subtareas, es el número de descendientes completadas entre el total de descendientes, sin contar la propia tarea: 1 de 3 da 33.3 y 2 de 3 da 66.7. Solo vale 100 si están completadas todas las descendientes; mientras falte alguna, el máximo es 99.9: 1999 de 2000 da 99.9. Una tarea sin subtareas da 100 % si está completada y 0 % si no lo está.
+- **HU-17-C1:** al consultar el progreso (`GET /tasks/{id}/progress`), veo cuántas descendientes tiene la tarea, de cualquier nivel, en total (`total_descendants`) y por cada estado (`descendants_by_status`, un objeto con los cuatro estados). Los cuatro estados aparecen siempre, con 0 si no hay ninguna. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
+- **HU-17-C2:** veo las horas totales (`total_hours`) y las horas pendientes (`pending_hours`), contando las de la propia tarea y las de sus descendientes: si la tarea tiene 2 horas y sus dos subtareas 3 y 1.5, las totales son 6.5. Las pendientes son las de todas las tareas sin completar, no solo las del estado `pendiente`: si solo está completada la subtarea de 3 horas, son 3.5. Las sumas son exactas: 0.1 y 0.2 dan 0.3.
+- **HU-17-C3:** veo el porcentaje completado (`completed_percentage`), redondeado a un decimal. Si la tarea tiene subtareas, es el número de descendientes completadas entre el total de descendientes, sin contar la propia tarea: 1 de 3 da 33.3 y 2 de 3 da 66.7. Los empates se redondean hacia arriba: 1 de 16, que es 6.25, da 6.3. Un porcentaje muy pequeño puede dar 0.0: por ejemplo, 1 de 3000. Solo vale 100 si están completadas todas las descendientes; mientras falte alguna, el máximo es 99.9: 1999 de 2000 da 99.9. Una tarea sin subtareas da 100 % si está completada y 0 % si no lo está.
 - **HU-17-C4:** las horas sumadas no cambian las `effort_hours` de ninguna tarea.
 - **HU-17-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
 
 **Choca con:** nada
 **Datos ya guardados:** no afecta; solo se leen
-**Dudas:** ninguna; el humano decidió el 2026-12-29 lo que precisan C2 y C3. Aceptó que pueda haber un 100 % con horas pendientes, si solo falta completar la propia tarea
+**Límite conocido:** no se trata el caso de unas horas tan enormes que su suma no es un número finito (aceptado por el humano el 2026-12-30)
+**Dudas:** ninguna; el humano decidió el 2026-12-29 y el 2026-12-30 lo que precisan C1, C2 y C3. Aceptó que pueda haber un 100 % con horas pendientes, si solo falta completar la propia tarea
 
 Depende de HU-11.
 
@@ -384,15 +394,15 @@ Bloque 4, sprint 4 (propuesta 4.2).
 Como usuario, quiero ver una tarea con todas sus subtareas anidadas para entender cómo se divide el trabajo.
 
 **Criterios**
-- **HU-18-C1:** si la 2 es subtarea de la 1 y la 4 de la 2, el árbol de la 1 (`GET /tasks/{id}/tree`) muestra la 1, dentro la 2 y dentro de esta la 4, cada una con todos sus datos.
+- **HU-18-C1:** si la 2 es subtarea de la 1 y la 4 de la 2, el árbol de la 1 (`GET /tasks/{id}/tree`) muestra la 1, dentro la 2 y dentro de esta la 4, cada una con todos sus datos. Las subtareas anidadas de cada tarea van en `subtasks`.
 - **HU-18-C2:** las subtareas de una misma tarea salen en orden creciente de identificador.
-- **HU-18-C3:** el árbol de una tarea sin subtareas muestra solo esa tarea, sin ninguna anidada.
-- **HU-18-C4:** el árbol empieza en la tarea pedida: no incluye a su padre ni a las otras subtareas de este.
+- **HU-18-C3:** el árbol de una tarea sin subtareas muestra solo esa tarea, con una lista vacía de subtareas anidadas (`subtasks`). Lo mismo ocurre con cada tarea del árbol que no tiene subtareas.
+- **HU-18-C4:** el árbol empieza en la tarea pedida: no incluye a su padre ni a las otras subtareas de este. Si la tarea pedida es una subtarea, muestra su `parent_id` real: en el ejemplo de C1, el árbol de la 2 la muestra con `parent_id` igual a 1.
 - **HU-18-C5:** si la tarea no existe, se avisa de que no se ha encontrado (404).
 
 **Choca con:** nada
 **Datos ya guardados:** no afecta; solo se leen
-**Dudas:** ninguna
+**Dudas:** ninguna; el humano decidió el 2026-12-30 lo que precisan C3 y C4
 
 Depende de HU-11.
 
@@ -403,9 +413,11 @@ Bloque 4, sprint 4 (propuesta 4.4).
 Como usuario, quiero ver un resumen de tareas y horas para saber cómo está repartido el trabajo.
 
 **Criterios**
-- **HU-19-C1:** el resumen (`GET /tasks/summary`) muestra el número de tareas y las horas en dos desgloses separados: uno por estado y otro por persona. Cuenta todas las tareas, principales y subtareas.
-- **HU-19-C2:** en el desglose por persona, las tareas sin asignar aparecen en un grupo propio.
-- **HU-19-C3:** sin tareas, todo sale a 0 y no hay ningún error.
+- **HU-19-C1:** el resumen (`GET /tasks/summary`) muestra el número de tareas y las horas en dos desgloses separados: uno por estado (`by_status`, un objeto con los cuatro estados) y otro por persona (`by_person`, una lista). Cada grupo lleva el número de tareas (`tasks`) y las horas (`hours`), y los de `by_person`, además, el nombre de la persona (`assigned_to`). Cuenta todas las tareas, principales y subtareas. Los cuatro estados aparecen siempre, aunque estén a 0. Las sumas de horas son exactas: 0.1 y 0.2 dan 0.3. Los nombres de los campos nuevos están en inglés, y los valores de estado, tal cual (`en progreso`).
+- **HU-19-C2:** en el desglose por persona, las tareas sin asignar aparecen en un grupo propio, con `assigned_to` igual a `null`. Aparece siempre, aunque esté a 0.
+- **HU-19-C3:** sin tareas, los cuatro estados y el grupo sin asignar salen a 0, no aparece ninguna persona y no hay ningún error.
+- **HU-19-C4:** las personas se comparan como en HU-16-C8, y cada una aparece una sola vez, con la suma de todas sus tareas y horas y el nombre escrito como en su tarea de identificador más bajo: si la tarea 1 es de "José", con 2 horas, y la 2 de "JOSE", con 3, aparece solo "José", con 2 tareas y 5 horas. "Peña" y "Pena" son personas distintas; "Ana" y "Ana " (con un espacio al final), la misma. Ver el resumen no cambia las tareas guardadas: la 2 sigue siendo de "JOSE".
+- **HU-19-C5:** las personas salen en orden alfabético, con el grupo sin asignar al final: "Ana", "Luis" y sin asignar. No cuentan mayúsculas, acentos ni otras marcas: "Ángel", "beto", "Zoe". La ñ va entre la n y la o: "Penka", "Peña", "Peoria". Un espacio va antes que cualquier letra: "Ana", "Ana María", "Anabel". La posición de otros caracteres, como guiones, apóstrofos y cifras, no está garantizada.
 
 No tiene caso de rechazo: el usuario no envía ningún dato.
 
@@ -413,7 +425,17 @@ Aviso de la propuesta para el arquitecto: esta ruta debe registrarse antes que `
 
 **Choca con:** nada
 **Datos ya guardados:** no afecta; solo se leen
-**Dudas:** ninguna; el humano decidió el 2026-12-29 que los desgloses van separados
+**Límite conocido:** el mismo que en HU-17, con las horas enormes
+**Dudas:** ninguna; el humano decidió el 2026-12-29 que los desgloses van separados y, el 2026-12-30, lo que precisan los criterios
+
+### Avisos para planificar el sprint 5
+
+Vienen de la auditoría final del sprint 04 (2026-12-30). No son criterios nuevos.
+
+- **Dudas abiertas:** HU-20 a HU-23 tienen detalles visibles sin decidir, anotados en sus "Dudas". El humano los resuelve antes de aprobar el sprint; hasta entonces, las historias no están listas.
+- **Datos de ejemplo que dejarán de ser válidos:** el "Trabajo de ejemplo" de la spec (sección 7), que también usa `tests/utilidades.py`, crea una tarea sin completar dentro de una completada, y HU-20-C3 lo rechazará. CA-245, CA-246, CA-253 y CA-267 tendrán que declararse `Modificado`. Opción más sencilla según el `criticator`: cargar ese ejemplo desde un fichero, que HU-20-C7 permite.
+- **Uso simultáneo:** no hay pruebas, y HU-21 a HU-23 cambian varias tareas a la vez. Hay que valorar un CA y exigir un solo guardado dentro del cerrojo.
+- **Es el `último sprint`:** hay que comprobar los cinco criterios de la rúbrica, el arranque con `fastapi dev` desde una copia limpia y el .zip (CA-77 a CA-84).
 
 ### HU-20 — Controlar el estado completado
 
@@ -434,7 +456,10 @@ Como usuario, quiero que una tarea solo pueda estar completada si lo están toda
 
 **Choca con:** nada; añade rechazos a crear y modificar solo cuando hay subtareas. Rúbrica, criterio 3: las tareas sin padre ni subtareas funcionan igual
 **Datos ya guardados:** se cargan sin cambios aunque no cumplan la regla, que se aplica solo a los cambios nuevos
-**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29
+**Dudas:** abiertas desde el 2026-12-30 (el humano ya decidió C8 y C9 el 2026-12-29):
+- ¿Qué texto lleva cada rechazo (409)?
+- Si coincide con el rechazo por ciclo o por máximo de niveles (HU-12-C7), ¿de cuál se avisa?
+- ¿Se puede mover una tarea completada que tiene descendientes sin completar? Solo ocurre con datos anteriores a esta historia.
 
 Depende de HU-11 y HU-12.
 
@@ -452,11 +477,12 @@ Como usuario, quiero completar una tarea y todas sus descendientes de una vez pa
 - **HU-21-C5:** *retirado por el humano el 2026-12-29; el número no se reutiliza.* Rechazaba (409) completar la tarea si su padre estaba completado y ella no.
 - **HU-21-C6:** si su padre está completado y ella no, algo que solo ocurre con datos anteriores a HU-20, se completa igual, con todas sus descendientes.
 
-**Diferencia con la propuesta:** la historia 5.2 de `docs/propuesta-subtareas.md` incluye el rechazo de C5. Quitarlo es una decisión posterior del humano (2026-12-29), no un olvido: completar la tarea corrige esos datos, y HU-20 ya permite hacerlo con una modificación normal.
+**Motivo de retirar C5:** es una decisión del humano (2026-12-29), ya recogida en la historia 5.2 de `docs/propuesta-subtareas.md`, no un olvido: completar la tarea corrige esos datos, y HU-20 ya permite hacerlo con una modificación normal.
 
 **Choca con:** "Fuera de alcance" (sección 2 de la spec): "Modificar solo algunos datos de una tarea: la modificación sustituye la tarea entera (RN-09)". Esta operación cambia solo el estado. El humano la aprobó como excepción el 2026-12-29; RN-09 sigue igual para `PUT`
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna
+**Dudas:** abiertas desde el 2026-12-30:
+- ¿Qué código y qué contenido tiene la respuesta correcta?
 
 Depende de HU-20.
 
@@ -479,7 +505,9 @@ Como usuario, quiero crear varias subtareas de una vez para dividir un trabajo s
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna; el humano decidió C6, C8 y C9 el 2026-12-29. C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3
+**Dudas:** abiertas desde el 2026-12-30 (el humano ya decidió C6, C8 y C9 el 2026-12-29; C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3):
+- ¿Qué contenido tiene la respuesta correcta (201): una lista, una tarea o un árbol?
+- Si falla un elemento de la lista, ¿cómo lo señala el error 422 (`loc`)?
 
 Depende de HU-11 y HU-20.
 
@@ -500,6 +528,7 @@ Como usuario, quiero duplicar una tarea con todas sus descendientes para repetir
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna
+**Dudas:** abiertas desde el 2026-12-30:
+- ¿Qué contenido tiene la respuesta correcta (201): una lista, una tarea o un árbol?
 
 Depende de HU-11 y HU-20.

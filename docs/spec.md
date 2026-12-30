@@ -1,15 +1,17 @@
 # SPEC — Gestor de tareas
 
-**Versión:** 3.1
-**Estado:** Aprobada (2026-12-29)
-**Última actualización:** 2026-12-29
+**Versión:** 4.1
+**Estado:** Aprobada (2026-12-30)
+**Última actualización:** 2026-12-30
 
 ## 1. Objetivo
 
 API REST para gestionar tareas de trabajo, dirigida a quien necesita registrar
 el trabajo pendiente y saber en qué estado está. El usuario puede crear,
 consultar, listar, modificar y eliminar tareas, con datos validados que se
-conservan al reiniciar la aplicación, y dividirlas en subtareas. Es la base de un proyecto que crecerá en entregas posteriores.
+conservan al reiniciar la aplicación, y dividirlas en subtareas. También puede
+filtrar el listado y ver el progreso y el árbol de una tarea y el resumen de
+carga de trabajo. Es la base de un proyecto que crecerá en entregas posteriores.
 
 ## 2. Alcance
 
@@ -29,6 +31,11 @@ conservan al reiniciar la aplicación, y dividirlas en subtareas. Es la base de 
 - Conservar la jerarquía al reiniciar la aplicación (HU-13).
 - Ver las subtareas de una tarea y su ruta (HU-14).
 - Eliminar una tarea con todas sus descendientes (HU-15).
+- Filtrar el listado y guardar los nombres de persona sin espacios alrededor
+  (HU-16).
+- Ver el progreso de una tarea (HU-17).
+- Ver el árbol de una tarea (HU-18).
+- Ver el resumen de carga de trabajo (HU-19).
 
 ### Fuera de alcance
 
@@ -41,7 +48,9 @@ en `docs/backlog.md`. No se hará:
 - Reparar un fichero de datos dañado o con tareas o relaciones no válidas: hay
   que corregirlo a mano (RN-13).
 - Conservar los permisos puestos a mano en el fichero de datos.
-- Buscar o filtrar tareas, y gestionar usuarios o permisos.
+- Gestionar usuarios o permisos.
+- Tratar unas horas tan enormes que su suma no sea un número finito: es un límite
+  conocido del progreso y del resumen, aceptado por el humano el 2026-12-30.
 
 ## 3. Glosario
 
@@ -63,6 +72,12 @@ en `docs/backlog.md`. No se hará:
 | Ruta | Tareas de las que cuelga una tarea, desde la principal hasta su padre |
 | Ciclo | Relación no válida en la que una tarea cuelga de sí misma, directamente o a través de otras |
 | Mover | Modificar una tarea para cambiar su `parent_id` |
+| Filtro | Parámetro de la consulta de `GET /tasks` que limita las tareas que se ven |
+| Marca | Signo añadido a una letra que Unicode permite separar de ella, como el acento, la diéresis, la tilde de la ã o la cedilla de la ç |
+| Progreso | Recuento por estado de las descendientes de una tarea, su porcentaje completado y sus horas, según RN-21 |
+| Árbol | Una tarea con todas sus descendientes anidadas, cada una dentro de su padre |
+| Resumen | Número de tareas y horas, por estado y por persona, de todas las tareas |
+| Horas pendientes | Horas de las tareas que no están en estado `completada`, no solo de las que están en `pendiente` |
 
 ## 4. Modelo de datos
 
@@ -76,7 +91,7 @@ en `docs/backlog.md`. No se hará:
 | priority | str | No | `"media"` | `baja`, `media`, `alta` o `bloqueante` | Prioridad |
 | effort_hours | float | No | `0` | Número finito ≥ 0, admite decimales; también como texto (P-11) | Horas estimadas |
 | status | str | No | `"pendiente"` | `pendiente`, `en progreso`, `en revisión` o `completada` | Estado |
-| assigned_to | str o `null` | No | `null` (P-01) | Unicode válido | Nombre de la persona asignada |
+| assigned_to | str o `null` | No | `null` (P-01) | Unicode válido; se guarda sin espacios alrededor (RN-18) | Nombre de la persona asignada |
 | parent_id | int o `null` | No | `null` | Entero ≥ 1. RN-15, RN-16 y RN-17 fijan aparte qué padres se admiten y con qué error se rechazan los demás | Identificador del padre; `null` si la tarea es principal |
 
 Los valores de `priority` y `status` se escriben exactamente así, con el espacio
@@ -99,16 +114,24 @@ fichero de datos.
 `"1"`, `1.5`, `1.0`, `true`, `0` y `-1`. Vale igual al crear, al modificar y al
 cargar el fichero de datos.
 
-Los textos se guardan como se envían, sin recortar espacios. Los campos
-desconocidos se ignoran, también al cargar el fichero de datos, y no se
-conservan.
+Los textos se guardan como se envían, sin recortar espacios, con una sola
+excepción: `assigned_to`, que se guarda sin espacios al principio ni al final y,
+si queda vacío, como `null` (RN-18). Los campos desconocidos se ignoran, también
+al cargar el fichero de datos, y no se conservan.
 
 ### Esquemas de la API
 
 | Esquema | Uso | Campos |
 |---------|-----|--------|
 | `TaskCreate` | Entrada en `POST /tasks` y en `PUT /tasks/{id}` | title, description, priority, effort_hours, status, assigned_to, parent_id |
-| `Task` | Salida de todos los endpoints, salvo `DELETE /tasks/{id}` | id, title, description, priority, effort_hours, status, assigned_to, parent_id |
+| `Task` | Salida de los endpoints de las secciones 5.1 a 5.4, 5.7 y 5.8 | id, title, description, priority, effort_hours, status, assigned_to, parent_id |
+| Progreso | Salida de `GET /tasks/{id}/progress` | total_descendants, descendants_by_status, completed_percentage, total_hours, pending_hours (P-20) |
+| Árbol | Salida de `GET /tasks/{id}/tree` | los ocho de `Task` y subtasks (P-21) |
+| Resumen | Salida de `GET /tasks/summary` | by_status, by_person (P-22) |
+
+Los nombres de los campos forman parte del contrato. Los de los tres últimos
+esquemas, no: aquí solo los identifican. Sus campos se detallan en las secciones
+5.10 a 5.12.
 
 ## 5. Contrato de la API
 
@@ -138,13 +161,27 @@ conservan.
   | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
   | 422 | `id` no es un número entero | Formato de la sección 5.6 |
 
-### 5.3 `GET /tasks` — Listar todas las tareas
+### 5.3 `GET /tasks` — Listar y filtrar las tareas
 
-- **Entrada:** ninguna.
+- **Entrada:** estos filtros en la consulta, todos opcionales (RN-20):
+
+  | Filtro | Tipo | Por defecto | Qué tareas se ven |
+  |--------|------|-------------|-------------------|
+  | `status` | uno de los cuatro estados | no se filtra | Las que tienen ese estado |
+  | `priority` | una de las cuatro prioridades | no se filtra | Las que tienen esa prioridad |
+  | `assigned_to` | str | no se filtra | Las de esa persona, comparada según RN-19. Vacío o formado solo por espacios en blanco: las que están sin asignar |
+  | `root` | bool, con los mismos valores que `cascade` (P-18) | `false` | Con `true`, solo las principales. Con `false` no se filtra |
+  | `q` | str | no se filtra | Las que contienen ese texto en el título, comparado según RN-19. Vacío: no se filtra |
+
 - **Respuesta OK:** `200 OK` → array JSON de `Task`, en orden creciente de `id`
-  (P-03). Es una lista plana, con las tareas principales y las subtareas. Sin
-  tareas, el array está vacío: `[]`.
-- **Errores:** ninguno definido; el usuario no envía datos.
+  (P-03). Es una lista plana, con las tareas principales y las subtareas que
+  cumplen todos los filtros enviados. Sin filtros, están todas las tareas. Si no
+  hay ninguna, el array está vacío: `[]`.
+- **Errores:**
+
+  | Código | Cuándo | Cuerpo |
+  |--------|--------|--------|
+  | 422 | `status`, `priority` o `root` no tienen un valor válido o están vacíos | Formato de la sección 5.6 |
 
 ### 5.4 `PUT /tasks/{id}` — Modificar una tarea
 
@@ -191,7 +228,7 @@ FastAPI (P-10):
 | Campo | Contenido |
 |-------|-----------|
 | `type` | Tipo de error |
-| `loc` | Dónde está el error: `["body", "<campo>"]` para un campo del cuerpo, `["path", "id"]` para el `id` de la ruta y `["query", "cascade"]` para `cascade` |
+| `loc` | Dónde está el error: `["body", "<campo>"]` para un campo del cuerpo, `["path", "id"]` para el `id` de la ruta y `["query", "<parámetro>"]` para `cascade`, `status`, `priority` y `root` |
 | `msg` | Explicación legible. Su texto no forma parte del contrato, salvo en el error de padre inexistente |
 
 Si el cuerpo entero no es válido (JSON mal escrito, ausente, una lista o sin
@@ -235,27 +272,85 @@ elemento (P-13): `{"detail": [{"type": "value_error", "loc": ["body",
 `/docs` DEBE mostrar lo siguiente. Se comprueba en `GET /openapi.json`, el
 esquema del que sale esa página:
 
-- Las siete operaciones de las secciones 5.1 a 5.5, 5.7 y 5.8, cada una con
-  exactamente estos códigos de respuesta:
+- Las diez operaciones de las secciones 5.1 a 5.5, 5.7, 5.8 y 5.10 a 5.12, cada
+  una con exactamente estos códigos de respuesta:
 
   | Operación | Códigos |
   |-----------|---------|
   | `POST /tasks` | 201, 400, 409, 422, 500 |
-  | `GET /tasks` | 200 |
+  | `GET /tasks` | 200, 422 |
   | `GET /tasks/{id}` | 200, 404, 422 |
   | `PUT /tasks/{id}` | 200, 400, 404, 409, 422, 500 |
   | `DELETE /tasks/{id}` | 204, 404, 409, 422, 500 |
   | `GET /tasks/{id}/subtasks` | 200, 404, 422 |
   | `GET /tasks/{id}/ancestors` | 200, 404, 422 |
+  | `GET /tasks/{id}/progress` | 200, 404, 422 |
+  | `GET /tasks/{id}/tree` | 200, 404, 422 |
+  | `GET /tasks/summary` | 200 |
 
 - En cada 409, todos los textos de `detail` que puede dar esa operación.
 - Los esquemas `TaskCreate` y `Task` con los campos de la sección 4, incluido
   `parent_id`.
-- Un ejemplo de cada esquema con todos sus campos. El de `TaskCreate` lleva
-  `parent_id` igual a `null`, para que se pueda enviar tal cual aunque no haya
-  tareas.
+- Un ejemplo de `TaskCreate` y otro de `Task`, con todos sus campos. El de
+  `TaskCreate` lleva `parent_id` igual a `null`, para que se pueda enviar tal cual
+  aunque no haya tareas.
 - El parámetro `cascade` de `DELETE /tasks/{id}`: en la consulta, booleano,
   opcional y con `false` por defecto.
+- Los cinco filtros de `GET /tasks`: en la consulta y opcionales; `status` y
+  `priority`, con sus cuatro valores, y `root`, booleano y con `false` por
+  defecto.
+- Los campos de las respuestas del progreso, del árbol y del resumen (secciones
+  5.10 a 5.12). El esquema del árbol PUEDE llevar un ejemplo; si lo lleva, DEBE
+  incluir `subtasks`. Que en ese ejemplo aparezca o no un campo con valor `null`
+  no forma parte del contrato.
+
+### 5.10 `GET /tasks/{id}/progress` — Ver el progreso de una tarea
+
+- **Entrada:** `id` en la ruta, entero.
+- **Respuesta OK:** `200 OK` → objeto con exactamente estos campos (P-20),
+  calculados según RN-21:
+
+  | Campo | Tipo | Contenido |
+  |-------|------|-----------|
+  | `total_descendants` | int | Número de descendientes, de cualquier nivel |
+  | `descendants_by_status` | objeto | Número de descendientes en cada estado. Sus claves son siempre los cuatro estados, tal cual |
+  | `completed_percentage` | float | Porcentaje completado, de 0 a 100, con un decimal como máximo |
+  | `total_hours` | float | Horas de la tarea y de sus descendientes |
+  | `pending_hours` | float | Horas pendientes de la tarea y de sus descendientes |
+
+- **Errores:**
+
+  | Código | Cuándo | Cuerpo |
+  |--------|--------|--------|
+  | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
+  | 422 | `id` no es un número entero | Formato de la sección 5.6 |
+
+### 5.11 `GET /tasks/{id}/tree` — Ver el árbol de una tarea
+
+- **Entrada:** `id` en la ruta, entero.
+- **Respuesta OK:** `200 OK` → la tarea pedida, con los ocho campos de `Task` y
+  uno más, `subtasks` (P-21): el array de sus subtareas directas, en orden
+  creciente de `id`, cada una con esos mismos nueve campos (RN-22).
+- **Errores:**
+
+  | Código | Cuándo | Cuerpo |
+  |--------|--------|--------|
+  | 404 | Ninguna tarea tiene ese `id` | `{"detail": "Tarea no encontrada"}` (P-02) |
+  | 422 | `id` no es un número entero | Formato de la sección 5.6 |
+
+### 5.12 `GET /tasks/summary` — Ver el resumen de carga de trabajo
+
+- **Entrada:** ninguna. `summary` no se interpreta como el `id` de una tarea.
+- **Respuesta OK:** `200 OK` → objeto con exactamente estos campos (P-22),
+  calculados según RN-23:
+
+  | Campo | Tipo | Contenido |
+  |-------|------|-----------|
+  | `by_status` | objeto | Sus claves son siempre los cuatro estados, tal cual. Cada valor es un objeto con `tasks` y `hours` |
+  | `by_person` | array | Un objeto por persona, con `assigned_to`, `tasks` y `hours`. El último es siempre el de las tareas sin asignar, con `assigned_to` igual a `null` |
+
+  `tasks` es el número de tareas (int) y `hours`, la suma de sus horas (float).
+- **Errores:** ninguno definido; el usuario no envía datos.
 
 ## 6. Reglas de negocio
 
@@ -328,6 +423,8 @@ esquema del que sale esa página:
   - Las tareas se listan en orden creciente de `id`, aunque en el fichero estén
     desordenadas. Un padre PUEDE tener un `id` mayor que el de su subtarea y
     aparecer después que ella en el fichero.
+  - Los nombres de `assigned_to` se corrigen en memoria según RN-18, sin escribir
+    en el fichero.
   - La aplicación NO arranca si el fichero no se puede leer, no es JSON en
     UTF-8, no es un objeto con el array `tareas`, tiene un `ultimo_id` que no es
     un entero ≥ 0, repite algún `id` o contiene alguna tarea que no cumple la
@@ -357,6 +454,51 @@ esquema del que sale esa página:
   con 409.
 - **RN-17:** mover una tarea NO puede formar un ciclo: si el nuevo padre es la
   propia tarea o una de sus descendientes, la petición se rechaza con 409.
+- **RN-18:** el nombre de `assigned_to` se guarda sin espacios en blanco al
+  principio ni al final. Los interiores se mantienen. Si queda vacío, se guarda
+  como `null`: la tarea está sin asignar. Los tabuladores y los saltos de línea
+  también son espacios en blanco, como en `title`. Se aplica al crear, al
+  modificar y al cargar el fichero de datos. Completa a RN-13: cargar corrige el
+  nombre en memoria, pero no escribe en el fichero, que se actualiza con el
+  siguiente cambio que se guarde.
+- **RN-19:** al comparar textos no se distinguen mayúsculas ni marcas: `José`,
+  `Jose` y `JOSE` son iguales, y también `Conceição` y `Conceicao`. La única
+  excepción es la ñ, que es una letra distinta de la n, en mayúscula o en
+  minúscula, y es la misma tanto si llega como un solo carácter como si llega
+  como una n seguida de la tilde combinable (U+0303). Los espacios cuentan, salvo
+  los del principio y el final de un nombre de persona, que se quitan antes de
+  comparar, como en RN-18. Esta regla es la misma para `q`, para `assigned_to` y
+  para las personas del resumen. Comparar NO cambia los datos guardados: cada
+  tarea se muestra con sus propias mayúsculas y marcas.
+- **RN-20:** `GET /tasks` devuelve las tareas que cumplen todos los filtros
+  enviados. `status` y `priority` se comparan con su valor exacto de la sección 4;
+  `assigned_to`, con el nombre completo, y `q`, con cualquier parte del título. Si
+  un filtro se repite, cuenta solo el último, también para decidir si es válido.
+  Un parámetro que no existe se ignora. Filtrar NO cambia ningún dato.
+- **RN-21:** el progreso de una tarea se calcula así, sin cambiar ningún dato:
+  - El recuento incluye a todas sus descendientes, pero no a la propia tarea. Las
+    horas incluyen las de la tarea y las de todas sus descendientes.
+  - Las sumas de horas son exactas en decimal: 0.1 y 0.2 dan 0.3.
+  - Si tiene subtareas, el porcentaje es el número de descendientes completadas
+    entre el total de descendientes, redondeado a un decimal, con los empates
+    hacia arriba: 6.25 da 6.3. Mientras falte alguna por completar, el máximo es
+    99.9.
+  - Si no tiene subtareas, el porcentaje es 100 si está `completada` y 0 en los
+    demás estados.
+- **RN-22:** el árbol empieza en la tarea pedida e incluye todas sus
+  descendientes, cada una dentro de su padre. No incluye a su padre ni a las
+  otras subtareas de este, y cada tarea muestra su `parent_id` real. Una tarea
+  sin subtareas lleva `subtasks` igual a `[]`. Ver el árbol NO cambia ningún dato.
+- **RN-23:** el resumen cuenta todas las tareas, principales y subtareas, en
+  cualquier estado, y suma sus horas de forma exacta, como en RN-21. NO cambia
+  ningún dato.
+  - Los cuatro estados y el grupo sin asignar aparecen siempre, aunque estén a 0.
+  - Cada persona aparece una sola vez, comparada según RN-19, con el nombre
+    escrito como en su tarea de `id` más bajo.
+  - Las personas van en orden alfabético, sin distinguir mayúsculas ni marcas,
+    como en RN-19. La ñ va entre la n y la o, y un espacio, antes que cualquier
+    letra (P-23). La posición de otros caracteres, como guiones, apóstrofos y
+    cifras, no forma parte del contrato. El grupo sin asignar va al final.
 
 ## 7. Criterios de aceptación
 
@@ -386,6 +528,37 @@ subtareas de la 1; y la 4, subtarea de la 2.
 "Error de padre inexistente" es un 422 con el cuerpo exacto de P-13.
 "El fichero no cambia" significa que el contenido del fichero de datos es
 idéntico, byte a byte, al que tenía antes de la petición o del arranque.
+"Filtro con X" es pedir `GET /tasks?X`. Los valores de X se escriben aquí sin
+codificar; la prueba los codifica para la URL. "Veo las tareas N y M" significa
+que recibo 200 y un array con exactamente esas tareas, en ese orden, iguales,
+campo a campo, a las respuestas que recibí al crearlas.
+"Tarea de N" es la creada con `{"title": "T", "assigned_to": N}`.
+`\t` es un tabulador; `\n`, un salto de línea; `\u0301`, el acento combinable, y
+`\u0303`, la tilde combinable: `Pen\u0303a` es "Peña" con la ñ escrita como n y
+tilde.
+"Lista de ejemplo" son estas ocho tareas, con los demás datos por defecto:
+
+| `id` | `title` | `status` | `priority` | `assigned_to` | `parent_id` |
+|------|---------|----------|------------|---------------|-------------|
+| 1 | Preparar informe | pendiente | alta | Ana | `null` |
+| 2 | Informe anual | pendiente | alta | Ana | 1 |
+| 3 | Revisión | en progreso | baja | Ana María | `null` |
+| 4 | Comprar material | en revisión | bloqueante | `null` | 3 |
+| 5 | Preparar informe final | completada | alta | ANA | `null` |
+| 6 | Enviar informe | pendiente | alta | Luis | `null` |
+| 7 | Informe de gastos | pendiente | media | Ana | `null` |
+| 8 | Archivar | pendiente | alta | Ana | `null` |
+
+"Trabajo de ejemplo" son estas seis tareas, con los demás datos por defecto:
+
+| `id` | `status` | `effort_hours` | `parent_id` |
+|------|----------|----------------|-------------|
+| 1 | pendiente | 2 | `null` |
+| 2 | completada | 3 | 1 |
+| 3 | en progreso | 1.5 | 1 |
+| 4 | en revisión | 0.5 | 2 |
+| 5 | pendiente | 1 | 4 |
+| 6 | completada | 8 | `null` |
 
 ### Alta
 
@@ -445,7 +618,7 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-94 | `POST /tasks` · HU-04-C10 | — | envío, con `Content-Type: application/json`, el cuerpo `{"title": "X"}` con el byte `0xFF` en lugar de la X | recibo 400 con `{"detail": "There was an error parsing the body"}` |
 | CA-95 | `POST /tasks` · P-10 · HU-04-C10 | — | envío, uno cada vez: una petición sin cuerpo y el cuerpo `{"title": "A"}` con `Content-Type: text/plain` | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y un `loc` que empieza por `"body"` |
 | CA-96 | `POST /tasks` · RN-12 · HU-04-C7 · HU-11-C2 | no hay tareas | envío `{"title": "A", "color": "rojo"}` | recibo 201 y la tarea guardada en el fichero de datos tiene exactamente los ocho campos de `Task` |
-| CA-97 | `POST /tasks` · HU-01-C2 | — | envío `{"title": " A ", "description": " B ", "assigned_to": " Ana "}` | recibo 201 y los tres campos tienen los valores enviados, con sus espacios |
+| CA-97 | `POST /tasks` · RN-18 · HU-01-C2 · HU-16-C11 | — | envío `{"title": " A ", "description": " B ", "assigned_to": " Ana "}` | recibo 201 con `title=" A "` y `description=" B "`, con sus espacios, y `assigned_to="Ana"`, sin ellos |
 | CA-98 | `POST /tasks` · RN-07 · HU-04-C6 | — | envío `{"title": "\t\n"}` (tabulador y salto de línea) | recibo 422 con un error en `title` |
 | CA-99 | `POST /tasks` · RN-07 · HU-04-C4 | — | envío `{"title": "A"}` y además, uno cada vez: `"priority": null`, `"status": null`, `"effort_hours": null` y `"assigned_to": 123` | en cada caso recibo 422 con un error en ese campo |
 | CA-100 | `POST /tasks` · RN-07 · P-11 · HU-04-C11 | — | envío `{"title": "A", "effort_hours": H}`, con H = `"5."`, `".5"`, `"+1"`, `"2.5\n"` (con salto de línea final) y `"٢"` (cifra que no está entre 0 y 9) | en cada caso recibo 422 con un error en `effort_hours` |
@@ -454,6 +627,19 @@ idéntico, byte a byte, al que tenía antes de la petición o del arranque.
 | CA-103 | `GET /tasks/{id}` · P-10 · HU-02-C4 | — | pido `GET /tasks/abc` | recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
 | CA-133 | `POST /tasks` · RN-07 · HU-11-C3 | existe la tarea 1 | envío `{"title": "B", "parent_id": V}`, con V = `"1"`, `1.5`, `1.0`, `true`, `0` y `-1` | en cada caso recibo 422 con un error en `parent_id` |
 | CA-134 | `POST /tasks` · RN-07 · RN-15 · P-17 · HU-11-C3 | no hay tareas | envío `{"title": "A", "priority": "urgente", "parent_id": 999}` | recibo 422 con un error en `priority` y ninguno en `parent_id` |
+
+### Nombres de persona
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-206 | `POST /tasks` · RN-18 · HU-16-C11 | — | envío `{"title": "A", "assigned_to": N}`, con N = `"\t Ana \n"`, `" Ana María "` y `" José  Luis "` (con dos espacios interiores) | en cada caso recibo 201 con `assigned_to` igual a `"Ana"`, `"Ana María"` y `"José  Luis"` (con los dos espacios interiores) |
+| CA-207 | `POST /tasks` · RN-18 · P-01 · HU-16-C11 | — | envío `{"title": "A", "assigned_to": N}`, con N = `""`, `"   "` y `"\t\n"` | en cada caso recibo 201 con `assigned_to=null` |
+| CA-208 | `POST /tasks` · RN-12 · RN-18 · HU-16-C11 | no hay tareas | envío `{"title": "A", "assigned_to": " Ana "}` y después `{"title": "B", "assigned_to": "   "}` | en el fichero de datos, la tarea 1 tiene `assigned_to="Ana"` y la 2, `assigned_to=null` |
+| CA-209 | `PUT /tasks/{id}` · RN-18 · HU-16-C11 | existe la tarea 1, con todos los datos | envío a `PUT /tasks/1` `{"title": " A ", "description": " B ", "assigned_to": N}`, con N = `" Luis "`, `" Ana María "`, `""`, `"   "` y `"\t\n"` | en cada caso recibo 200 con `title=" A "`, `description=" B "` y `assigned_to` igual a `"Luis"`, `"Ana María"`, `null`, `null` y `null` |
+| CA-210 | `PUT /tasks/{id}` · RN-12 · RN-18 · HU-16-C11 | existe la tarea 1, con todos los datos | envío a `PUT /tasks/1` `{"title": "A", "assigned_to": N}`, con N = `" Luis "` y `"   "` | en cada caso, en el fichero de datos la tarea 1 tiene `assigned_to` igual a `"Luis"` y `null` |
+| CA-211 | Arranque · RN-13 · RN-18 · HU-16-C12 | el fichero de datos contiene la tarea 1, con `title=" A "` y `assigned_to=" Ana "`; la 2, con `assigned_to=""`; la 3, con `assigned_to="   "`; y la 4, con `assigned_to="\tLuis\n"`; arranco la aplicación | pido `GET /tasks` | recibo 200 y las cuatro tareas, con `assigned_to` igual a `"Ana"`, `null`, `null` y `"Luis"`; la 1 conserva `title=" A "` |
+| CA-212 | Arranque · RN-13 · RN-18 · HU-16-C12 | el fichero de datos de CA-211 | arranco la aplicación y pido `GET /tasks` | recibo 200 y el fichero no cambia |
+| CA-213 | Arranque · RN-12 · RN-18 · HU-16-C12 | el fichero de datos de CA-211; arranco la aplicación | envío `{"title": "B"}` a `POST /tasks` | recibo 201 y en el fichero de datos las tareas 1 a 4 tienen `assigned_to` igual a `"Ana"`, `null`, `null` y `"Luis"` |
 
 ### Persistencia
 
@@ -629,6 +815,86 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 | CA-14 | `GET /tasks` · HU-03-C2 | no hay tareas | pido `GET /tasks` | recibo 200 y `[]` |
 | CA-186 | `GET /tasks` · P-03 · HU-11-C6 | existen las tareas 1 y 2, la 3 es subtarea de la 1 y la 4 es principal | pido `GET /tasks` | recibo 200 y un array plano con las tareas 1, 2, 3 y 4, en ese orden, con `parent_id` igual a `null`, `null`, 1 y `null` |
 
+### Filtros del listado
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-214 | `GET /tasks` · RN-20 · HU-16-C1 · HU-16-C5 | la lista de ejemplo | filtro con `status=S`, con S = `pendiente`, `en progreso`, `en revisión` y `completada` | en cada caso veo las tareas 1, 2, 6, 7 y 8; la 3; la 4; y la 5 |
+| CA-215 | `GET /tasks` · RN-20 · HU-16-C1 · HU-16-C5 | la lista de ejemplo | filtro con `priority=P`, con P = `baja`, `media`, `alta` y `bloqueante` | en cada caso veo la tarea 3; la 7; las tareas 1, 2, 5, 6 y 8; y la 4 |
+| CA-216 | `GET /tasks` · RN-20 · P-18 · HU-16-C2 | la lista de ejemplo | filtro con `root=V`, con V = `true`, `1`, `yes`, `y`, `on`, `t` y `TRUE` | en cada caso veo las tareas 1, 3, 5, 6, 7 y 8 |
+| CA-217 | `GET /tasks` · RN-20 · P-18 · HU-16-C2 | la lista de ejemplo | filtro con `root=V`, con V = `false`, `0`, `no`, `n`, `off`, `f` y `FALSE` | en cada caso veo las ocho tareas, de la 1 a la 8 |
+| CA-218 | `GET /tasks` · RN-20 · HU-16-C4 | la lista de ejemplo | filtro con `status=pendiente&priority=alta&root=true` | veo las tareas 1, 6 y 8 |
+| CA-219 | `GET /tasks` · RN-20 · HU-16-C5 | la lista de ejemplo | filtro con `status=completada&priority=baja` | recibo 200 y `[]` |
+| CA-220 | `GET /tasks` · P-10 · P-18 · HU-16-C7 | la lista de ejemplo | filtro, uno cada vez, con `status` igual a `cancelada`, a `Pendiente` y vacío; `priority` igual a `urgente`, a `Alta` y vacío; y `root` igual a `abc` y vacío | en cada caso recibo 422 en JSON, con errores con el formato de P-10 y `loc=["query", F]`, con F igual al filtro enviado |
+| CA-221 | `GET /tasks` · P-10 · HU-16-C7 | la lista de ejemplo | filtro con `status=cancelada&priority=urgente&root=abc` | recibo 422 en JSON, con un error en cada uno: `["query", "status"]`, `["query", "priority"]` y `["query", "root"]` |
+| CA-222 | `GET /tasks` · RN-20 · HU-16-C10 | la lista de ejemplo | filtro con `estado=pendiente` y con `estado=pendiente&status=completada`, uno cada vez | veo las ocho tareas, de la 1 a la 8, y la tarea 5 |
+| CA-223 | `GET /tasks` · RN-20 · HU-16-C13 | la lista de ejemplo | filtro, uno cada vez, con `status=pendiente&status=completada`, `priority=alta&priority=baja`, `root=true&root=false` y `root=false&root=true` | en cada caso veo la tarea 5; la 3; las ocho tareas, de la 1 a la 8; y las tareas 1, 3, 5, 6, 7 y 8 |
+| CA-224 | `GET /tasks` · RN-20 · HU-16-C13 | la lista de ejemplo | filtro, uno cada vez, con `status=cancelada&status=completada`, `priority=urgente&priority=baja` y `root=abc&root=true` | en cada caso veo la tarea 5; la 3; y las tareas 1, 3, 5, 6, 7 y 8 |
+| CA-225 | `GET /tasks` · RN-20 · P-10 · HU-16-C7 · HU-16-C13 | la lista de ejemplo | filtro, uno cada vez, con `status=completada&status=cancelada`, `priority=baja&priority=urgente` y `root=true&root=abc` | en cada caso recibo 422 con `loc` igual a `["query", "status"]`, `["query", "priority"]` y `["query", "root"]` |
+| CA-226 | `GET /tasks` · RN-20 · P-03 · HU-16-C6 | la lista de ejemplo | pido `GET /tasks` | veo las ocho tareas, de la 1 a la 8 |
+| CA-227 | `GET /tasks` · RN-20 · HU-16-C1 | la lista de ejemplo | filtro con `status=pendiente&root=true` | recibo 200 y el fichero no cambia |
+| CA-228 | `GET /tasks` · RN-19 · RN-20 · HU-16-C1 | la lista de ejemplo | filtro con `assigned_to=Ana` | veo las tareas 1, 2, 5, 7 y 8, sin la 3, que es de "Ana María" |
+| CA-229 | `GET /tasks` · RN-19 · HU-16-C8 | las tareas 1 a 4, de `José`, `Jose`, `JOSE` y `José Luis` | filtro con `assigned_to=N`, con N = `jose`, `JOSÉ` y `Jose\u0301` | en cada caso veo las tareas 1, 2 y 3, cada una con su propio `assigned_to` |
+| CA-230 | `GET /tasks` · RN-19 · HU-16-C8 | las tareas 1 a 4, de `Peña`, `Pena`, `PEÑA` y `Pen\u0303a` | filtro con `assigned_to=N`, con N = `Pena`, `peña` y `Pen\u0303a` | en cada caso veo la tarea 2; las tareas 1, 3 y 4; y las tareas 1, 3 y 4 |
+| CA-231 | `GET /tasks` · RN-19 · HU-16-C8 | las tareas 1 a 4, de `Conceição`, `Conceicao`, `Agüero` y `Aguero` | filtro con `assigned_to=N`, con N = `Conceicao`, `conceição`, `aguero` y `AGÜERO` | en cada caso veo las tareas 1 y 2; 1 y 2; 3 y 4; y 3 y 4 |
+| CA-232 | `GET /tasks` · RN-19 · HU-16-C8 · HU-16-C11 | la lista de ejemplo | filtro con `assigned_to` igual a `Ana` seguido de un espacio, precedido de un espacio, y entre `\t` y `\n`, uno cada vez | en cada caso veo las tareas 1, 2, 5, 7 y 8 |
+| CA-233 | `GET /tasks` · RN-19 · HU-16-C8 | la tarea 1, de `José Luis` | filtro con `assigned_to=N`, con N = `jose luis`, `JoséLuis` y `José  Luis` (con dos espacios) | en cada caso veo la tarea 1; `[]`; y `[]` |
+| CA-234 | `GET /tasks` · RN-20 · HU-16-C9 · HU-16-C11 | la lista de ejemplo | filtro con `assigned_to` vacío, igual a tres espacios e igual a `\t\n`, uno cada vez | en cada caso veo la tarea 4 |
+| CA-235 | `GET /tasks` · RN-19 · RN-20 · HU-16-C3 | la lista de ejemplo | filtro con `q=informe` y con `q=INFORME`, uno cada vez | en cada caso veo las tareas 1, 2, 5, 6 y 7 |
+| CA-236 | `GET /tasks` · RN-19 · HU-16-C3 | las tareas 1 a 4, con `title` igual a `Revisión`, `El pingüino`, `Fração` y `revision final` | filtro con `q=T`, con T = `revision`, `REVISIÓN`, `revisio\u0301n`, `pinguino` y `fracao` | en cada caso veo las tareas 1 y 4; 1 y 4; 1 y 4; la 2; y la 3 |
+| CA-237 | `GET /tasks` · RN-19 · HU-16-C3 | las tareas 1 a 3, con `title` igual a `Fin de año`, `Ano nuevo` y `AN\u0303O` | filtro con `q=T`, con T = `ano`, `an`, `año` y `an\u0303o` | en cada caso veo la tarea 2; la 2; las tareas 1 y 3; y las tareas 1 y 3 |
+| CA-238 | `GET /tasks` · RN-19 · HU-16-C3 | la lista de ejemplo | filtro con `q` igual a `informe` seguido de un espacio y con `q` igual a un solo espacio, uno cada vez | veo las tareas 2, 5 y 7, y las tareas 1, 2, 4, 5, 6 y 7 |
+| CA-239 | `GET /tasks` · RN-20 · HU-16-C3 | la lista de ejemplo | filtro con `q` vacío | veo las ocho tareas, de la 1 a la 8 |
+| CA-240 | `GET /tasks` · RN-20 · HU-16-C3 | existe solo la tarea 1, con `title="A"`, `description="informe"` y `assigned_to="informe"` | filtro con `q=informe` | recibo 200 y `[]` |
+| CA-241 | `GET /tasks` · RN-20 · HU-16-C4 | la lista de ejemplo | filtro con `status=pendiente&priority=alta&assigned_to=ana&root=true&q=informe` | veo la tarea 1 |
+| CA-242 | `GET /tasks` · RN-20 · HU-16-C13 | la lista de ejemplo | filtro, uno cada vez, con `assigned_to=Ana&assigned_to=Luis`, `assigned_to=Ana&assigned_to=`, `q=informe&q=material` y `q=informe&q=` | en cada caso veo la tarea 6; la 4; la 4; y las ocho tareas, de la 1 a la 8 |
+
+### Progreso
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-245 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C1 · HU-17-C2 · HU-17-C3 | el trabajo de ejemplo | pido `GET /tasks/1/progress` | recibo 200 con exactamente `{"total_descendants": 4, "descendants_by_status": {"pendiente": 1, "en progreso": 1, "en revisión": 1, "completada": 1}, "completed_percentage": 25.0, "total_hours": 8.0, "pending_hours": 5.0}` |
+| CA-246 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C1 · HU-17-C2 · HU-17-C3 | el trabajo de ejemplo | pido `GET /tasks/2/progress` | recibo 200 con exactamente `{"total_descendants": 2, "descendants_by_status": {"pendiente": 1, "en progreso": 0, "en revisión": 1, "completada": 0}, "completed_percentage": 0.0, "total_hours": 4.5, "pending_hours": 1.5}`: la propia tarea, completada, no cuenta en el porcentaje |
+| CA-247 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C2 | la tarea 1, `pendiente`, con 2 horas, y sus subtareas 2, `completada`, con 3, y 3, `pendiente`, con 1.5 | pido `GET /tasks/1/progress` | recibo 200 con `total_hours=6.5` y `pending_hours=3.5` |
+| CA-248 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C2 | la tarea 1, `pendiente`, con 0.1 horas, y su subtarea 2, `pendiente`, con 0.2 | pido `GET /tasks/1/progress` | recibo 200 con `total_hours` y `pending_hours` iguales a `0.3`, sin tolerancia |
+| CA-249 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C3 | el fichero de datos contiene la tarea 1, `pendiente`, y T subtareas suyas, C `completada` y las demás `pendiente`; arranco la aplicación. C y T son, uno cada vez: 1 de 2, 1 de 3, 2 de 3, 1 de 16, 1 de 3000, 1999 de 2000 y 2000 de 2000 | pido `GET /tasks/1/progress` | en cada caso recibo 200 con `completed_percentage` igual a `50.0`, `33.3`, `66.7`, `6.3`, `0.0`, `99.9` y `100.0` |
+| CA-250 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C1 · HU-17-C3 | existe solo la tarea 1, con `status=S`, con S = `pendiente`, `en progreso`, `en revisión` y `completada`, uno cada vez | pido `GET /tasks/1/progress` | en cada caso recibo 200 con `total_descendants=0`, los cuatro estados a 0 y `completed_percentage` igual a 0, 0, 0 y 100 |
+| CA-251 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C2 | existe solo la tarea 1, con 2.5 horas y `status=S`, con S = `pendiente`, `en progreso`, `en revisión` y `completada`, uno cada vez | pido `GET /tasks/1/progress` | en cada caso recibo 200 con `total_hours=2.5` y `pending_hours` igual a 2.5, 2.5, 2.5 y 0 |
+| CA-252 | `GET /tasks/{id}/progress` · RN-21 · P-20 · HU-17-C2 · HU-17-C3 | la tarea 1, `pendiente`, con 2 horas, y su subtarea 2, `completada`, con 3 | pido `GET /tasks/1/progress` | recibo 200 con `completed_percentage=100` y `pending_hours=2` |
+| CA-253 | `GET /tasks/{id}/progress` · RN-21 · HU-17-C4 | el trabajo de ejemplo y he pedido `GET /tasks/1/progress`, con respuesta 200 | pido `GET /tasks` | veo las seis tareas, de la 1 a la 6, con sus `effort_hours`, y el fichero no cambia |
+| CA-254 | `GET /tasks/{id}/progress` · P-02 · HU-17-C5 | existe solo la tarea 1 | pido `GET /tasks/999/progress` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
+| CA-255 | `GET /tasks/{id}/progress` · P-10 · HU-04-C10 · HU-17-C5 | — | pido `GET /tasks/abc/progress` | recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
+
+### Árbol
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-257 | `GET /tasks/{id}/tree` · RN-22 · P-21 · HU-18-C1 · HU-18-C2 · HU-18-C3 | el árbol de ejemplo | pido `GET /tasks/1/tree` | recibo 200 con la tarea 1, cuyo `subtasks` contiene la 2 y la 3, en ese orden; el de la 2 contiene solo la 4; y los de la 3 y la 4 son `[]`. Cada tarea tiene exactamente `subtasks` y los ocho campos de `Task`, iguales a los de la respuesta que recibí al crearla |
+| CA-258 | `GET /tasks/{id}/tree` · RN-22 · P-21 · HU-18-C2 | existen las tareas 1 a 5; he movido la 2 a 1 y, después, la 5, la 3 y la 4 a 2, en ese orden | pido `GET /tasks/1/tree` | recibo 200 y el `subtasks` de la tarea 2 contiene las tareas 3, 4 y 5, en ese orden |
+| CA-259 | `GET /tasks/{id}/tree` · RN-22 · P-21 · HU-18-C3 | el árbol de ejemplo | pido `GET /tasks/5/tree` | recibo 200 con los ocho campos de la tarea 5 y `subtasks=[]` |
+| CA-260 | `GET /tasks/{id}/tree` · RN-22 · P-21 · HU-18-C4 | el árbol de ejemplo | pido `GET /tasks/2/tree` | recibo 200 con la tarea 2, con `parent_id=1`, y su `subtasks` contiene solo la 4, con `parent_id=2` y `subtasks=[]` |
+| CA-261 | `GET /tasks/{id}/tree` · RN-16 · RN-22 · P-21 · HU-18-C1 | una cadena de 10 niveles | pido `GET /tasks/1/tree` | recibo 200 y las diez tareas anidadas, cada una como único elemento del `subtasks` de la anterior; el de la 10 es `[]` |
+| CA-262 | `GET /tasks/{id}/tree` · RN-22 · HU-18-C1 | el árbol de ejemplo | pido `GET /tasks/1/tree` | recibo 200 y el fichero no cambia |
+| CA-263 | `GET /tasks/{id}/tree` · P-02 · HU-18-C5 | existe solo la tarea 1 | pido `GET /tasks/999/tree` | recibo 404 con `{"detail": "Tarea no encontrada"}` |
+| CA-264 | `GET /tasks/{id}/tree` · P-10 · HU-04-C10 · HU-18-C5 | — | pido `GET /tasks/abc/tree` | recibo 422 en JSON, con errores con el formato de P-10 y `loc=["path", "id"]` |
+
+### Resumen
+
+| ID | Endpoint / Regla | Dado | Cuando | Entonces |
+|----|------------------|------|--------|----------|
+| CA-266 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C2 · HU-19-C3 | no hay tareas | pido `GET /tasks/summary` | recibo 200 con exactamente `{"by_status": {"pendiente": {"tasks": 0, "hours": 0}, "en progreso": {"tasks": 0, "hours": 0}, "en revisión": {"tasks": 0, "hours": 0}, "completada": {"tasks": 0, "hours": 0}}, "by_person": [{"assigned_to": null, "tasks": 0, "hours": 0}]}` |
+| CA-267 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C1 | el trabajo de ejemplo | pido `GET /tasks/summary` | recibo 200 con `by_status` igual a `{"pendiente": {"tasks": 2, "hours": 3}, "en progreso": {"tasks": 1, "hours": 1.5}, "en revisión": {"tasks": 1, "hours": 0.5}, "completada": {"tasks": 2, "hours": 11}}` |
+| CA-268 | `GET /tasks/summary` · RN-19 · RN-23 · P-22 · HU-19-C2 · HU-19-C4 | la tarea 1, de `José`, con 2 horas, y la 2, de `JOSE`, con 3 | pido `GET /tasks/summary` | recibo 200 con `by_person` igual a `[{"assigned_to": "José", "tasks": 2, "hours": 5}, {"assigned_to": null, "tasks": 0, "hours": 0}]` |
+| CA-269 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C1 · HU-19-C2 | la tarea 1, de `Ana`, con 2 horas; la 2, subtarea de la 1, sin asignar, con 1.5; y la 3, de `Ana`, `completada`, con 1 | pido `GET /tasks/summary` | recibo 200 con `by_person` igual a `[{"assigned_to": "Ana", "tasks": 2, "hours": 3}, {"assigned_to": null, "tasks": 1, "hours": 1.5}]` |
+| CA-270 | `GET /tasks/summary` · RN-21 · RN-23 · P-22 · HU-19-C1 | las tareas 1 y 2, `pendiente` y de `Ana`, con 0.1 y 0.2 horas | pido `GET /tasks/summary` | recibo 200 y las `hours` del estado `pendiente` y las de `Ana` son iguales a `0.3`, sin tolerancia |
+| CA-271 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C4 | las tareas 1, 2 y 3, de `Ana`, `JOSE` y `José`; he modificado la 1 con `{"title": "T", "assigned_to": "jose"}` | pido `GET /tasks/summary` | recibo 200 y `by_person` tiene solo dos elementos: el de `jose`, con 3 tareas, y el de `null`, con 0 |
+| CA-272 | `GET /tasks/summary` · RN-19 · RN-23 · P-22 · HU-19-C4 | las tareas 1 a 9, de `Peña`, `Pena`, `PEN\u0303A`, `Ana`, `Ana` seguido de un espacio, `José`, `José Luis`, `Conceição` y `Conceicao` | pido `GET /tasks/summary` | recibo 200 y `by_person` tiene exactamente estos grupos, con este número de tareas: `Ana`, 2; `Conceição`, 2; `José`, 1; `José Luis`, 1; `Pena`, 1; `Peña`, 2; y `null`, 0 |
+| CA-273 | `GET /tasks/summary` · RN-19 · RN-23 · HU-19-C4 | la tarea 1, de `José`, y la 2, de `JOSE`; he pedido `GET /tasks/summary`, con respuesta 200 | pido `GET /tasks/2` | recibo 200 con `assigned_to="JOSE"`, y el fichero no cambia |
+| CA-274 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C5 | las tareas 1, 2 y 3: de `Luis`, sin asignar y de `Ana` | pido `GET /tasks/summary` | recibo 200 y los `assigned_to` de `by_person` son `Ana`, `Luis` y `null`, en ese orden |
+| CA-275 | `GET /tasks/summary` · RN-23 · P-22 · HU-19-C5 | las tareas 1 a 4, de `Peoria`, `Peña`, `Penzo` y `Penka`, creadas en ese orden | pido `GET /tasks/summary` | recibo 200 y los `assigned_to` de `by_person` son `Penka`, `Penzo`, `Peña`, `Peoria` y `null`, en ese orden |
+| CA-276 | `GET /tasks/summary` · RN-19 · RN-23 · P-22 · HU-19-C5 | las tareas 1, 2 y 3, de `Zoe`, `beto` y `Ángel` | pido `GET /tasks/summary` | recibo 200 y los `assigned_to` de `by_person` son `Ángel`, `beto`, `Zoe` y `null`, en ese orden |
+| CA-277 | `GET /tasks/summary` · RN-23 · P-22 · P-23 · HU-19-C5 | las tareas 1, 2 y 3, de `Anabel`, `Ana María` y `Ana` | pido `GET /tasks/summary` | recibo 200 y los `assigned_to` de `by_person` son `Ana`, `Ana María`, `Anabel` y `null`, en ese orden |
+
 ### Subtareas y ruta
 
 | ID | Endpoint / Regla | Dado | Cuando | Entonces |
@@ -648,11 +914,16 @@ Todos piden `GET /openapi.json`, como indica la sección 5.9.
 
 | ID | Endpoint / Regla | Dado | Cuando | Entonces |
 |----|------------------|------|--------|----------|
-| CA-195 | `/docs` · sección 5.9 · HU-11-C4 · HU-11-C5 · HU-12-C5 · HU-14-C5 | — | pido el esquema | `/tasks`, `/tasks/{id}`, `/tasks/{id}/subtasks` y `/tasks/{id}/ancestors` tienen las siete operaciones de la sección 5.9, cada una con exactamente los códigos de su tabla |
+| CA-195 | `/docs` · sección 5.9 · HU-11-C4 · HU-11-C5 · HU-12-C5 · HU-14-C5 · HU-16-C7 · HU-17-C5 · HU-18-C5 · HU-19-C1 | — | pido el esquema | `/tasks`, `/tasks/{id}`, `/tasks/{id}/subtasks`, `/tasks/{id}/ancestors`, `/tasks/{id}/progress`, `/tasks/{id}/tree` y `/tasks/summary` tienen las diez operaciones de la sección 5.9, cada una con exactamente los códigos de su tabla |
 | CA-196 | `/docs` · sección 5.9 · HU-11-C1 | — | pido el esquema | `TaskCreate` tiene exactamente los siete campos de entrada de la sección 4 y `Task`, los ocho de salida, los dos con `parent_id` |
 | CA-197 | `/docs` · sección 5.9 · P-14 · P-15 · P-16 · HU-11-C4 · HU-11-C5 · HU-12-C5 · HU-12-C6 | — | pido el esquema | la respuesta 409 contiene, en `POST /tasks`, el texto de P-15; en `PUT /tasks/{id}`, los de P-15 y P-16; y en `DELETE /tasks/{id}`, el de P-14 |
 | CA-198 | `/docs` · sección 5.9 · HU-11-C2 | — | pido el esquema | el ejemplo de `TaskCreate` tiene sus siete campos, con `parent_id=null`, y el de `Task`, sus ocho campos |
 | CA-199 | `/docs` · sección 5.9 · P-18 · HU-15-C1 | — | pido el esquema | `DELETE /tasks/{id}` tiene el parámetro `cascade`, en la consulta, no obligatorio, de tipo `boolean` y con `false` por defecto |
+| CA-243 | `/docs` · sección 5.9 · HU-16-C1 · HU-16-C2 · HU-16-C3 | — | pido el esquema | `GET /tasks` tiene exactamente los parámetros `status`, `priority`, `assigned_to`, `root` y `q`, los cinco en la consulta y no obligatorios |
+| CA-244 | `/docs` · sección 5.9 · HU-16-C1 · HU-16-C2 | — | pido el esquema | en `GET /tasks`, el esquema de `status` contiene los cuatro estados; el de `priority`, las cuatro prioridades; y el de `root` es de tipo `boolean`, con `false` por defecto |
+| CA-256 | `/docs` · sección 5.9 · P-20 · HU-17-C1 | — | pido el esquema | la respuesta 200 de `GET /tasks/{id}/progress` tiene exactamente los campos `total_descendants`, `descendants_by_status`, `completed_percentage`, `total_hours` y `pending_hours` |
+| CA-265 | `/docs` · sección 5.9 · P-21 · HU-18-C1 | — | pido el esquema | la respuesta 200 de `GET /tasks/{id}/tree` tiene exactamente los ocho campos de `Task` y `subtasks`, un array cuyos elementos tienen ese mismo esquema; si ese esquema lleva un ejemplo, el ejemplo incluye `subtasks` |
+| CA-278 | `/docs` · sección 5.9 · P-22 · HU-19-C1 | — | pido el esquema | la respuesta 200 de `GET /tasks/summary` tiene exactamente los campos `by_status` y `by_person`; cada grupo de `by_status`, `tasks` y `hours`; y los elementos de `by_person`, `assigned_to`, `tasks` y `hours` |
 
 ## 8. Requisitos no funcionales
 
@@ -667,8 +938,9 @@ Todos piden `GET /openapi.json`, como indica la sección 5.9.
   - `storage.reset()` deja la lista vacía y hace que el siguiente `id` sea el 1.
     No lee ni modifica el fichero de datos (P-04).
   - `storage.cargar()` lee la ruta que tenga `storage.RUTA_DB` en ese momento y
-    sustituye el estado en memoria por el del fichero, según RN-13. Si no puede,
-    lanza una excepción con el texto
+    sustituye el estado en memoria por el del fichero, según RN-13, con los
+    nombres de persona corregidos según RN-18. Si no puede, lanza una excepción
+    con el texto
     `No se ha podido cargar <ruta>: <motivo>` (P-12). Si una tarea no es válida,
     el motivo nombra el campo incorrecto. Nunca escribe en el fichero.
   - La carga ocurre solo al arrancar la aplicación: importar `app` NO lee ni
@@ -710,10 +982,10 @@ Todos piden `GET /openapi.json`, como indica la sección 5.9.
 
 ## 9. Preguntas abiertas
 
-No hay preguntas abiertas. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
+No hay ninguna abierta. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
 al aprobar HU-05 y el sprint 2. P-08 a P-12 se decidieron el 2026-12-29 en la
 sesión principal, por delegación expresa del humano. P-13 a P-19, del sprint 3,
-las decidió el humano el 2026-12-29.
+las decidió el humano el 2026-12-29, y P-20 a P-23, del sprint 4, el 2026-12-30.
 
 - [x] **P-01:** ¿cómo se representa una tarea sin asignar? *Decisión:*
   `assigned_to` es `null`. Afecta a CA-01 y CA-02.
@@ -777,8 +1049,9 @@ las decidió el humano el 2026-12-29.
 - [x] **P-18:** ¿qué valores admite `cascade`, además de `true` y `false`?
   *Decisión:* los que FastAPI admite como booleano, sin distinguir mayúsculas:
   `1`, `yes`, `y`, `on` y `t` equivalen a `true`, y `0`, `no`, `n`, `off` y `f`,
-  a `false`. Cualquier otro valor, también vacío, da 422. Afecta a CA-174, CA-182,
-  CA-185 y CA-199.
+  a `false`. Cualquier otro valor, también vacío, da 422. Desde el sprint 4 rige
+  también el filtro `root` de `GET /tasks`. Afecta a CA-174, CA-182, CA-185,
+  CA-199, CA-216, CA-217 y CA-220.
 - [x] **P-19:** ¿con qué motivo se explica que las relaciones del fichero no son
   válidas? *Decisión:* uno de estos, detrás del texto de P-12:
   `parent_id: la tarea <id> tiene un padre que no existe`,
@@ -788,6 +1061,22 @@ las decidió el humano el 2026-12-29.
   que solo cuelgue de él. Si hay varios de estos problemas, se avisa del primero
   en este orden: padre inexistente, ciclo y máximo de niveles. Afecta a CA-137 a
   CA-140, CA-201 y CA-203 a CA-205.
+- [x] **P-20:** ¿qué nombres y qué forma tienen los datos del progreso?
+  *Decisión:* un objeto con `total_descendants`, `descendants_by_status` (un
+  objeto con los cuatro estados como claves), `completed_percentage`,
+  `total_hours` y `pending_hours`. Afecta a CA-245 a CA-252 y CA-256.
+- [x] **P-21:** ¿cómo se llama en el árbol la lista de subtareas anidadas?
+  *Decisión:* `subtasks`, como la ruta que ya existe. Afecta a CA-257 a CA-261 y
+  CA-265.
+- [x] **P-22:** ¿qué nombres y qué forma tienen los datos del resumen?
+  *Decisión:* `by_status`, un objeto con los cuatro estados como claves, y
+  `by_person`, un array, porque `null` no puede ser una clave en JSON. Cada grupo
+  lleva `tasks` y `hours`, y cada persona, además, `assigned_to`. Afecta a CA-266
+  a CA-272 y CA-274 a CA-278.
+- [x] **P-23:** en el orden alfabético del resumen, ¿dónde va un espacio?
+  *Decisión:* antes que cualquier letra: "Ana", "Ana María" y "Anabel". La
+  posición de otros caracteres, como guiones, apóstrofos y cifras, no forma parte
+  del contrato. Afecta a CA-277.
 
 ## 10. Historial de cambios
 
@@ -804,3 +1093,5 @@ las decidió el humano el 2026-12-29.
 | 2.3 | 2026-12-29 | Sprint 02, cobertura de reglas que no tenían CA, a petición del `tester`. No cambia ninguna regla ni el contrato. La sección 8 precisa cómo provocar el fallo de guardado sin fichero y cómo probar la importación | Nuevos: CA-94…CA-102 (HU-04; CA-97, HU-01), CA-103 (HU-02), CA-104 (HU-01), CA-105…CA-112 (HU-05), CA-113 (HU-07), CA-114…CA-116 (HU-05), CA-117…CA-119 (HU-06) y CA-120 (HU-07). Modificados: ninguno. Eliminados: ninguno |
 | 3.0 | 2026-12-29 | Sprint 03: subtareas (HU-11 a HU-15). `Task` añade `parent_id`, también en el fichero de datos. RN-06 sustituida por RN-12, RN-08 por RN-13 y RN-10 por RN-14. RN-15 a RN-17 nuevas. Rutas nuevas `/tasks/{id}/subtasks` y `/tasks/{id}/ancestors`, `cascade` al eliminar y contenido de `/docs` (sección 5.9). P-13 a P-19 abiertas | Nuevos: CA-121…CA-134 y CA-186 (HU-11), CA-135…CA-144 (HU-13), CA-145…CA-163 (HU-12), CA-164…CA-168 (HU-11; CA-164…CA-166, también HU-15), CA-169…CA-185 (HU-15), CA-187…CA-194 (HU-14), CA-195 (HU-11, HU-12 y HU-14), CA-196 y CA-198 (HU-11), CA-197 (HU-11 y HU-12) y CA-199 (HU-15). Modificados: CA-01, CA-02, CA-03, CA-04, CA-07, CA-09, CA-10, CA-15, CA-50, CA-51, CA-52, CA-53, CA-58, CA-59, CA-60 y CA-96 (HU-11), CA-48, CA-112, CA-114 y CA-115 (HU-13), todos por `parent_id`. Eliminados: ninguno |
 | 3.1 | 2026-12-29 | Sprint 03, correcciones tras el `criticator` (HU-12, HU-13 y HU-15): P-13 a P-19 decididas; RN-13 y P-19 precisan qué tarea se señala en un ciclo y el orden de los motivos. Se amplían CA-148 y CA-161 (HU-12) y CA-174 y CA-185 (HU-15), que siguen siendo Nuevos en el sprint | Nuevos: CA-200 y CA-202 (HU-12), CA-201 y CA-203…CA-205 (HU-13). Modificados: ninguno. Eliminados: ninguno |
+| 4.0 | 2026-12-30 | Sprint 04: filtros del listado, progreso, árbol y resumen (HU-16 a HU-19). `assigned_to` se guarda sin espacios alrededor, y vacío es `null`, también al cargar. "Buscar o filtrar tareas" sale de "Fuera de alcance". RN-18 a RN-23 nuevas; RN-18 completa a RN-13, que sigue vigente. Rutas nuevas `/tasks/{id}/progress`, `/tasks/{id}/tree` y `/tasks/summary`. P-20 a P-23 abiertas | Nuevos: CA-206…CA-244 (HU-16), CA-245…CA-256 (HU-17), CA-257…CA-265 (HU-18) y CA-266…CA-278 (HU-19). Modificados: CA-97 (HU-16) y CA-195 (HU-16, HU-17, HU-18 y HU-19). Eliminados: ninguno |
+| 4.1 | 2026-12-30 | Sprint 04, correcciones tras el `criticator` (HU-16, HU-18 y HU-19): P-20 a P-23 decididas con su supuesto; P-18 rige también `root`; RN-13 y la sección 8 citan RN-18; RN-23 y P-23 dejan fuera del contrato la posición de otros caracteres; la sección 5.9 precisa el ejemplo del árbol. Se amplían CA-224 y CA-225 (HU-16), CA-265 (HU-18) y CA-275 y CA-278 (HU-19), que siguen siendo Nuevos en el sprint; CA-220 (HU-16) solo añade la referencia a P-18 | Nuevos: ninguno. Modificados: ninguno. Eliminados: ninguno |

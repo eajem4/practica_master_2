@@ -48,6 +48,20 @@ def validar_titulo(titulo: str) -> str:
     return titulo
 
 
+def recortar_persona(persona: str) -> str | None:
+    """Quita los espacios de alrededor del nombre de una persona.
+
+    Los tabuladores y los saltos de línea también cuentan como espacios.
+
+    Args:
+        persona: Nombre recibido.
+
+    Returns:
+        El nombre recortado, o `None` si queda vacío: sin asignar.
+    """
+    return persona.strip() or None
+
+
 def convertir_horas(horas: object) -> object:
     """Convierte en número las horas recibidas como texto decimal.
 
@@ -74,6 +88,7 @@ def convertir_horas(horas: object) -> object:
 
 Texto: TypeAlias = Annotated[str, AfterValidator(validar_unicode)]
 Titulo: TypeAlias = Annotated[Texto, AfterValidator(validar_titulo)]
+Persona: TypeAlias = Annotated[Texto, AfterValidator(recortar_persona)]
 Horas: TypeAlias = Annotated[
     float,
     Field(ge=0, allow_inf_nan=False),
@@ -125,9 +140,12 @@ class TaskCreate(BaseModel):
             "Estado: pendiente, en progreso, en revisión o completada."
         ),
     )
-    assigned_to: Texto | None = Field(
+    assigned_to: Persona | None = Field(
         default=None,
-        description="Persona asignada; null si la tarea está sin asignar.",
+        description=(
+            "Persona asignada, sin espacios alrededor; null si la tarea está "
+            "sin asignar."
+        ),
     )
     parent_id: IdPadre | None = Field(
         default=None,
@@ -158,6 +176,110 @@ class Task(TaskCreate):
 
     id: int = Field(
         ge=1, strict=True, description="Identificador único de la tarea."
+    )
+
+
+class Progreso(BaseModel):
+    """Progreso de una tarea, calculado con todas sus descendientes."""
+
+    total_descendants: int = Field(
+        description="Número de descendientes, de cualquier nivel."
+    )
+    descendants_by_status: dict[Estado, int] = Field(
+        description=(
+            "Número de descendientes en cada estado; siempre están los cuatro."
+        )
+    )
+    completed_percentage: float = Field(
+        description=(
+            "Porcentaje de descendientes completadas, de 0 a 100 y con un "
+            "decimal como máximo. Sin subtareas, 100 si la tarea está "
+            "completada y 0 si no."
+        )
+    )
+    total_hours: float = Field(
+        description="Horas de la tarea y de todas sus descendientes."
+    )
+    pending_hours: float = Field(
+        description=(
+            "Horas de la tarea y de sus descendientes que no están "
+            "completadas."
+        )
+    )
+
+
+class Arbol(Task):
+    """Tarea con todas sus descendientes, cada una dentro de su padre."""
+
+    # Sin este ejemplo se heredaría el de Task, que no tiene subtasks. No
+    # lleva valores null porque FastAPI los quita del esquema.
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "title": "Revisar contrato",
+                    "description": "Leer las cláusulas",
+                    "priority": "alta",
+                    "effort_hours": 2.5,
+                    "status": "en progreso",
+                    "assigned_to": "Ana",
+                    "parent_id": 1,
+                    "id": 2,
+                    "subtasks": [
+                        {
+                            "title": "Revisar anexos",
+                            "description": "",
+                            "priority": "media",
+                            "effort_hours": 1,
+                            "status": "pendiente",
+                            "assigned_to": "Luis",
+                            "parent_id": 2,
+                            "id": 4,
+                            "subtasks": [],
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+
+    subtasks: list["Arbol"] = Field(
+        default=[],
+        description=(
+            "Subtareas directas, en orden de id, cada una con las suyas."
+        ),
+    )
+
+
+class Grupo(BaseModel):
+    """Número de tareas de un grupo y suma de sus horas."""
+
+    tasks: int = Field(description="Número de tareas.")
+    hours: float = Field(description="Suma de las horas de esas tareas.")
+
+
+class GrupoPersona(Grupo):
+    """Tareas y horas de una persona, o de las tareas sin asignar."""
+
+    assigned_to: str | None = Field(
+        description=(
+            "Nombre, escrito como en su tarea de id más bajo; null en el "
+            "grupo de las tareas sin asignar."
+        )
+    )
+
+
+class Resumen(BaseModel):
+    """Reparto de todas las tareas y sus horas por estado y por persona."""
+
+    by_status: dict[Estado, Grupo] = Field(
+        description="Tareas y horas de cada estado; siempre están los cuatro."
+    )
+    by_person: list[GrupoPersona] = Field(
+        description=(
+            "Tareas y horas de cada persona, en orden alfabético; el último "
+            "grupo es siempre el de las tareas sin asignar."
+        )
     )
 
 
