@@ -27,10 +27,10 @@ El orden de la tabla es el orden recomendado de trabajo.
 | HU-17 | Ver el progreso | Media | M | Terminada (sprint 04) |
 | HU-18 | Ver el árbol | Media | M | Terminada (sprint 04) |
 | HU-19 | Ver el resumen de carga de trabajo | Media | S | Terminada (sprint 04) |
-| HU-20 | Controlar el estado completado | Media | M | Pendiente |
-| HU-21 | Completar todo de una vez | Media | S | Pendiente |
-| HU-22 | Crear varias subtareas a la vez | Media | M | Pendiente |
-| HU-23 | Duplicar una tarea | Media | M | Pendiente |
+| HU-20 | Controlar el estado completado | Media | M | En sprint 05 |
+| HU-21 | Completar todo de una vez | Media | S | En sprint 05 |
+| HU-22 | Crear varias subtareas a la vez | Media | M | En sprint 05 |
+| HU-23 | Duplicar una tarea | Media | M | En sprint 05 |
 
 Estados: Pendiente, En sprint NN, Terminada (sprint NN), Descartada.
 
@@ -432,7 +432,7 @@ Aviso de la propuesta para el arquitecto: esta ruta debe registrarse antes que `
 
 Vienen de la auditoría final del sprint 04 (2026-12-30). No son criterios nuevos.
 
-- **Dudas resueltas:** el humano decidió el 2026-12-30 los detalles visibles que faltaban en HU-20 a HU-23. Están en sus criterios.
+- **Dudas resueltas:** el humano decidió el 2026-12-30 los detalles visibles que faltaban en HU-20 a HU-23. Están en sus criterios. El mismo día confirmó el orden de los identificadores de HU-23-C8 y que el sprint 5 es el `último sprint`.
 - **Datos de ejemplo que dejarán de ser válidos:** el "Trabajo de ejemplo" de la spec (sección 7), que también usa `tests/utilidades.py`, crea una tarea sin completar dentro de una completada, y HU-20-C3 lo rechazará. CA-245, CA-246, CA-253 y CA-267 tendrán que declararse `Modificado`. Opción más sencilla según el `criticator`: cargar ese ejemplo desde un fichero, que HU-20-C7 permite.
 - **Uso simultáneo:** el humano decidió el 2026-12-30 que haya una prueba con varias listas creadas a la vez (HU-22-C11). Además, HU-21 a HU-23 cambian varias tareas a la vez: la spec debe exigir un solo guardado dentro del cerrojo.
 - **Contenido de `/docs`:** CA-195 tendrá que declararse `Modificado`, porque exige exactamente diez operaciones y HU-21 a HU-23 añaden tres. CA-197 también: enumera los textos de los 409 de `POST /tasks` y `PUT /tasks/{id}`, y la sección 5.9 de la spec exige que aparezcan todos. HU-20 añade "La tarea padre está completada" a los dos y "La tarea tiene descendientes sin completar" al `PUT`. Como CA-197 solo pide que la respuesta "contenga" los textos actuales, su prueba seguiría en verde sin comprobar los nuevos.
@@ -452,7 +452,7 @@ Como usuario, quiero que una tarea solo pueda estar completada si lo están toda
 - **HU-20-C5:** reabrir una subtarea, es decir, pasarla de `completada` a otro estado, se rechaza (409) con el mensaje "La tarea padre está completada" si su padre está completado, y nada cambia.
 - **HU-20-C6:** completar la última subtarea no completa a su padre.
 - **HU-20-C7:** un fichero con tareas completadas que tienen descendientes sin completar, guardado antes de esta historia, se sigue cargando.
-- **HU-20-C8:** la regla solo se comprueba al crear, mover, completar o reabrir. Si en esos datos anteriores la tarea 1 está completada y su subtarea 2 está pendiente, puedo cambiar el título de cualquiera de las dos sin tocar su estado ni su padre.
+- **HU-20-C8:** la regla solo se comprueba al crear, mover, completar o reabrir. Si en esos datos anteriores la tarea 1 está completada y su subtarea 2 está pendiente, puedo cambiar el título de cualquiera de las dos sin tocar su estado ni su padre. También puedo pasar la 2 a `en progreso`, porque no es completarla ni reabrirla.
 - **HU-20-C9:** al crear, mover o reabrir se mira solo el padre directo: en el caso de C8, puedo crear una subtarea pendiente dentro de la 2, aunque la 1 esté completada.
 - **HU-20-C10:** si coinciden varios rechazos 409, se avisa del primero en este orden: ciclo, máximo de niveles y, al final, los de esta historia. Los dos mensajes nuevos nunca coinciden entre sí. Por ejemplo, si el padre está completado y en el nivel 10, crear dentro una subtarea pendiente avisa del máximo de niveles.
 - **HU-20-C11:** puedo mover una tarea completada que tiene descendientes sin completar, algo que solo ocurre con datos anteriores a esta historia, también dentro de una tarea completada: al mover se miran solo la tarea movida y su nuevo padre.
@@ -461,7 +461,7 @@ Como usuario, quiero que una tarea solo pueda estar completada si lo están toda
 
 **Choca con:** nada; añade rechazos a crear y modificar solo cuando hay subtareas. C10 amplía por el final el orden de HU-12-C7 y de la sección 5.4 de la spec, sin cambiar lo anterior. Rúbrica, criterio 3: las tareas sin padre ni subtareas funcionan igual
 **Datos ya guardados:** se cargan sin cambios aunque no cumplan la regla, que se aplica solo a los cambios nuevos
-**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29 y, el 2026-12-30, los mensajes y C10 a C13
+**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29 y, el 2026-12-30, los mensajes, C10 a C13 y el paso a `en progreso` de C8
 
 Depende de HU-11 y HU-12.
 
@@ -503,13 +503,13 @@ Como usuario, quiero crear varias subtareas de una vez para dividir un trabajo s
 - **HU-22-C6:** si el padre está completado y alguna subtarea de la lista está sin completar, se rechaza (409) con el mensaje "La tarea padre está completada" y no se crea ninguna. Si todas están completadas, se crean.
 - **HU-22-C7:** si no se puede guardar, se avisa con un error 500 y el mensaje "No se ha podido guardar la tarea", y no se crea ninguna.
 - **HU-22-C8:** si la lista está vacía, se rechaza por no ser válida (422), con `loc` igual a `["body"]`.
-- **HU-22-C9:** si una tarea de la lista lleva su propio `parent_id`, se ignora, como el `id` (HU-04-C7): el padre es siempre el de la ruta.
+- **HU-22-C9:** si una tarea de la lista lleva su propio `parent_id`, se ignora, como el `id` (HU-04-C7): el padre es siempre el de la ruta. También se ignora si no es válido, como `"abc"`: no se rechaza la lista por eso.
 - **HU-22-C10:** si hay varios motivos de rechazo, se avisa del primero en este orden: datos no válidos (422), padre inexistente (404), máximo de niveles (409) y padre completado (409). Por ejemplo, si el padre no existe y la segunda tarea no tiene título, se rechaza por no ser válida (422).
 - **HU-22-C11:** si se crean varias listas a la vez, se crean todas las tareas de todas ellas: no se pierde ninguna ni se repite ningún identificador.
 
 **Choca con:** nada
 **Datos ya guardados:** no cambia el formato
-**Dudas:** ninguna; el humano decidió C6, C8 y C9 el 2026-12-29 (C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3) y, el 2026-12-30, el formato de la lista y de la respuesta, los mensajes, cómo se señalan los errores, C10 y C11
+**Dudas:** ninguna; el humano decidió C6, C8 y C9 el 2026-12-29 (C6 precisa el rechazo "409 por padre completado" de la propuesta 5.3) y, el 2026-12-30, el formato de la lista y de la respuesta, los mensajes, cómo se señalan los errores, el `parent_id` no válido de C9, C10 y C11
 
 Depende de HU-11 y HU-20.
 
