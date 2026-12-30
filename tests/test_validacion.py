@@ -212,12 +212,16 @@ def test_ca32_unicode_no_valido_da_422(cliente_sin_relanzar, campo, cuerpo):
     comprobar_campos_incorrectos(respuesta, campo)
 
 
-def test_ca97_los_textos_no_se_recortan(cliente_sin_relanzar):
+def test_ca97_solo_se_recorta_la_persona_asignada(cliente_sin_relanzar):
     datos = {"title": " A ", "description": " B ", "assigned_to": " Ana "}
 
     tarea = crear_tarea(cliente_sin_relanzar, datos)
 
-    assert {campo: tarea[campo] for campo in datos} == datos
+    assert {campo: tarea[campo] for campo in datos} == {
+        "title": " A ",
+        "description": " B ",
+        "assigned_to": "Ana",
+    }
 
 
 def test_ca98_titulo_de_tabulador_y_salto_da_422(cliente_sin_relanzar):

@@ -2,6 +2,7 @@
 
 import json
 from contextlib import contextmanager
+from urllib.parse import quote, urlencode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -147,6 +148,80 @@ def leer_fichero_de_datos(ruta):
     return json.loads(ruta.read_text(encoding="utf-8"))
 
 
+# --- filtros, progreso y resumen
+
+
+# "Lista de ejemplo" de la seccion 7 de la spec: titulo, estado, prioridad,
+# persona y padre de las tareas 1 a 8.
+LISTA_DE_EJEMPLO = [
+    ("Preparar informe", "pendiente", "alta", "Ana", None),
+    ("Informe anual", "pendiente", "alta", "Ana", 1),
+    ("Revisión", "en progreso", "baja", "Ana María", None),
+    ("Comprar material", "en revisión", "bloqueante", None, 3),
+    ("Preparar informe final", "completada", "alta", "ANA", None),
+    ("Enviar informe", "pendiente", "alta", "Luis", None),
+    ("Informe de gastos", "pendiente", "media", "Ana", None),
+    ("Archivar", "pendiente", "alta", "Ana", None),
+]
+
+# "Trabajo de ejemplo" de la seccion 7: estado, horas y padre de las tareas
+# 1 a 6.
+TRABAJO_DE_EJEMPLO = [
+    ("pendiente", 2, None),
+    ("completada", 3, 1),
+    ("en progreso", 1.5, 1),
+    ("en revisión", 0.5, 2),
+    ("pendiente", 1, 4),
+    ("completada", 8, None),
+]
+
+
+def crear_lista_de_ejemplo(cliente):
+    """"Lista de ejemplo" (seccion 7): devuelve las tareas 1 a 8."""
+    campos = ("title", "status", "priority", "assigned_to", "parent_id")
+    return [
+        crear_tarea(cliente, dict(zip(campos, valores, strict=True)))
+        for valores in LISTA_DE_EJEMPLO
+    ]
+
+
+def crear_trabajo_de_ejemplo(cliente):
+    """"Trabajo de ejemplo" (seccion 7): devuelve las tareas 1 a 6."""
+    campos = ("status", "effort_hours", "parent_id")
+    return [
+        crear_tarea(
+            cliente, {"title": "T", **dict(zip(campos, valores, strict=True))}
+        )
+        for valores in TRABAJO_DE_EJEMPLO
+    ]
+
+
+def crear_tareas_de(cliente, *personas):
+    """Crea una "tarea de N" (seccion 7) por persona, en ese orden."""
+    return [
+        crear_tarea(cliente, {"title": "T", "assigned_to": persona})
+        for persona in personas
+    ]
+
+
+def filtrar(cliente, *filtros):
+    """"Filtro con X" (seccion 7): cada filtro es un par (nombre, valor).
+
+    Los valores van sin codificar: aqui se codifican para la URL, en UTF-8 y
+    sin cambiar sus caracteres. Un filtro repetido se envia varias veces.
+    """
+    return cliente.get(f"/tasks?{urlencode(filtros, quote_via=quote)}")
+
+
+def comprobar_veo(respuesta, creadas, *ids):
+    """"Veo las tareas N y M" (seccion 7): justo esas, en ese orden.
+
+    `creadas` son las respuestas recibidas al crear las tareas 1, 2, 3...
+    """
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json() == [creadas[id_tarea - 1] for id_tarea in ids]
+
+
 # --- errores 422
 
 
@@ -172,6 +247,13 @@ def comprobar_formato_de_errores(respuesta):
     for error in errores:
         assert set(error) == {"type", "loc", "msg"}
     return errores
+
+
+def comprobar_filtros_incorrectos(respuesta, *filtros):
+    """Comprueba el 422 con el formato de P-10 y que senala esos filtros."""
+    errores = comprobar_formato_de_errores(respuesta)
+    senalados = {tuple(error["loc"]) for error in errores}
+    assert senalados == {("query", filtro) for filtro in filtros}
 
 
 def comprobar_padre_inexistente(respuesta):
