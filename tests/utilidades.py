@@ -30,12 +30,17 @@ VALORES_POR_DEFECTO = {
     "parent_id": None,
 }
 
-# Textos de los errores 409 (P-14, P-15 y P-16).
+# Textos de los errores 409 (P-14, P-15, P-16, P-24 y P-25).
 TIENE_SUBTAREAS = "La tarea tiene subtareas"
 DEMASIADOS_NIVELES = "Se supera el máximo de 10 niveles"
 FORMA_UN_CICLO = (
     "Una tarea no puede colgar de sí misma ni de sus descendientes"
 )
+TIENE_SIN_COMPLETAR = "La tarea tiene descendientes sin completar"
+PADRE_COMPLETADO = "La tarea padre está completada"
+
+# Texto del error 500 al guardar (P-06, P-09 y P-28).
+NO_GUARDADA = "No se ha podido guardar la tarea"
 
 # Peticiones cuyo cuerpo entero no es valido: argumentos para el cliente.
 PETICION_SIN_CUERPO = {}
@@ -148,6 +153,25 @@ def leer_fichero_de_datos(ruta):
     return json.loads(ruta.read_text(encoding="utf-8"))
 
 
+def escribir_fichero_de_datos(ruta, tareas):
+    """Escribe el fichero de datos con esas tareas y su ultimo id."""
+    ultimo_id = max(tarea["id"] for tarea in tareas)
+    ruta.write_text(
+        json.dumps({"ultimo_id": ultimo_id, "tareas": tareas}),
+        encoding="utf-8",
+    )
+
+
+def hacer_foto(cliente, ruta):
+    """Contenido del fichero y del listado, para "Nada cambia" (seccion 7).
+
+    Se hace una foto antes y otra despues de la peticion, y se comparan.
+    """
+    respuesta = cliente.get("/tasks")
+    assert respuesta.status_code == 200, respuesta.text
+    return ruta.read_bytes(), respuesta.json()
+
+
 # --- filtros, progreso y resumen
 
 
@@ -185,14 +209,20 @@ def crear_lista_de_ejemplo(cliente):
     ]
 
 
-def crear_trabajo_de_ejemplo(cliente):
-    """"Trabajo de ejemplo" (seccion 7): devuelve las tareas 1 a 6."""
-    campos = ("status", "effort_hours", "parent_id")
+def trabajo_de_ejemplo():
+    """"Trabajo de ejemplo" (seccion 7): devuelve las tareas 1 a 6.
+
+    Se cargan desde el fichero: la API no permite crearlas (RN-24).
+    """
     return [
-        crear_tarea(
-            cliente, {"title": "T", **dict(zip(campos, valores, strict=True))}
+        {
+            **tarea_esperada(id_tarea, "T", padre),
+            "status": estado,
+            "effort_hours": horas,
+        }
+        for id_tarea, (estado, horas, padre) in enumerate(
+            TRABAJO_DE_EJEMPLO, start=1
         )
-        for valores in TRABAJO_DE_EJEMPLO
     ]
 
 
@@ -222,6 +252,71 @@ def comprobar_veo(respuesta, creadas, *ids):
     assert respuesta.json() == [creadas[id_tarea - 1] for id_tarea in ids]
 
 
+# --- estado completado y operaciones con varias tareas
+
+
+# "Datos anteriores" de la seccion 7: estado y padre de las tareas 1 a 5.
+DATOS_ANTERIORES = [
+    ("completada", None),
+    ("pendiente", 1),
+    ("completada", 2),
+    ("completada", None),
+    ("pendiente", None),
+]
+
+
+def datos_anteriores():
+    """"Datos anteriores" (seccion 7): devuelve las tareas 1 a 5."""
+    return [
+        {**tarea_esperada(id_tarea, "T", padre), "status": estado}
+        for id_tarea, (estado, padre) in enumerate(DATOS_ANTERIORES, start=1)
+    ]
+
+
+def crear_con_estado(cliente, estado, padre=None):
+    """Crea una tarea con ese estado y ese padre, y devuelve el cuerpo."""
+    return crear_tarea(
+        cliente, {"title": "T", "status": estado, "parent_id": padre}
+    )
+
+
+def crear_cadena_completada(cliente, niveles):
+    """"Cadena completada de N niveles" (seccion 7), con las tareas 1 a N."""
+    creadas = [crear_con_estado(cliente, "completada")]
+    for padre in range(1, niveles):
+        creadas.append(crear_con_estado(cliente, "completada", padre))
+    return creadas
+
+
+def crear_rama_de_ejemplo(cliente):
+    """"Rama de ejemplo" (seccion 7): devuelve las tareas 1 a 4."""
+    return [
+        crear_tarea(cliente, {"title": titulo, "parent_id": padre})
+        for titulo, padre in (("A", None), ("B", 1), ("C", 2), ("D", 1))
+    ]
+
+
+def pedir_completar(cliente, id_tarea):
+    """"Completo todo en N" (seccion 7): devuelve la respuesta."""
+    return cliente.post(f"/tasks/{id_tarea}/complete")
+
+
+def enviar_lista(cliente, padre, lista):
+    """"Envio a N la lista L" (seccion 7): devuelve la respuesta."""
+    return cliente.post(f"/tasks/{padre}/subtasks", json=lista)
+
+
+def pedir_duplicar(cliente, id_tarea):
+    """"Duplico la tarea N" (seccion 7): devuelve la respuesta."""
+    return cliente.post(f"/tasks/{id_tarea}/duplicate")
+
+
+def leer_cuerpo(respuesta, codigo):
+    """Comprueba el codigo de la respuesta y devuelve su cuerpo."""
+    assert respuesta.status_code == codigo, respuesta.text
+    return respuesta.json()
+
+
 # --- errores 422
 
 
@@ -247,6 +342,12 @@ def comprobar_formato_de_errores(respuesta):
     for error in errores:
         assert set(error) == {"type", "loc", "msg"}
     return errores
+
+
+def leer_lugares(respuesta):
+    """Comprueba el 422 con el formato de P-10 y da los `loc` distintos."""
+    errores = comprobar_formato_de_errores(respuesta)
+    return {tuple(error["loc"]) for error in errores}
 
 
 def comprobar_filtros_incorrectos(respuesta, *filtros):
@@ -337,6 +438,14 @@ def limite_de_escritura(tamano):
         yield
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, (blando, duro))
+
+
+def guardado_que_admite(ruta, bytes_de_mas):
+    """"El guardado admite N bytes mas" (seccion 7), para usar con `with`.
+
+    El fichero tiene que haberlo escrito antes la propia aplicacion.
+    """
+    return limite_de_escritura(ruta.stat().st_size + bytes_de_mas)
 
 
 def enviar_con_guardado_fallido(cliente, ruta, datos):

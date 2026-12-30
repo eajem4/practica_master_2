@@ -10,6 +10,8 @@ import pytest
 from tests.utilidades import (
     DEMASIADOS_NIVELES,
     FORMA_UN_CICLO,
+    PADRE_COMPLETADO,
+    TIENE_SIN_COMPLETAR,
     TIENE_SUBTAREAS,
 )
 
@@ -34,11 +36,16 @@ CODIGOS_POR_RUTA = {
         "put": {"200", "400", "404", "409", "422", "500"},
         "delete": {"204", "404", "409", "422", "500"},
     },
-    "/tasks/{id}/subtasks": {"get": {"200", "404", "422"}},
+    "/tasks/{id}/subtasks": {
+        "get": {"200", "404", "422"},
+        "post": {"201", "400", "404", "409", "422", "500"},
+    },
     "/tasks/{id}/ancestors": {"get": {"200", "404", "422"}},
     "/tasks/{id}/progress": {"get": {"200", "404", "422"}},
     "/tasks/{id}/tree": {"get": {"200", "404", "422"}},
     "/tasks/summary": {"get": {"200"}},
+    "/tasks/{id}/complete": {"post": {"200", "404", "422", "500"}},
+    "/tasks/{id}/duplicate": {"post": {"201", "404", "409", "422", "500"}},
 }
 
 
@@ -100,6 +107,21 @@ def leer_valores(esquema, nodo):
     return valores - {None}
 
 
+def leer_operacion(esquema, metodo, ruta):
+    """Devuelve la operacion; exige que este documentada."""
+    operaciones = esquema["paths"].get(ruta, {})
+    assert metodo in operaciones, f"No se documenta {metodo} {ruta}"
+    return operaciones[metodo]
+
+
+def leer_respuesta(esquema, metodo, ruta, codigo):
+    """Devuelve el esquema, ya resuelto, de esa respuesta."""
+    respuestas = leer_operacion(esquema, metodo, ruta)["responses"]
+    assert codigo in respuestas, f"{metodo} {ruta} no documenta {codigo}"
+    contenido = respuestas[codigo]["content"]["application/json"]
+    return resolver(esquema, contenido["schema"])
+
+
 def leer_respuesta_200(esquema, ruta):
     """Devuelve el esquema, ya resuelto, de la respuesta 200 de un GET."""
     assert ruta in esquema["paths"], f"No se documenta {ruta}"
@@ -124,18 +146,40 @@ def test_ca195_cada_operacion_documenta_sus_codigos(esquema, ruta):
 @pytest.mark.parametrize(
     ("metodo", "ruta", "textos"),
     [
-        pytest.param("post", "/tasks", [DEMASIADOS_NIVELES], id="post"),
+        pytest.param(
+            "post",
+            "/tasks",
+            [DEMASIADOS_NIVELES, PADRE_COMPLETADO],
+            id="post",
+        ),
         pytest.param(
             "put",
             "/tasks/{id}",
-            [DEMASIADOS_NIVELES, FORMA_UN_CICLO],
+            [
+                DEMASIADOS_NIVELES,
+                FORMA_UN_CICLO,
+                TIENE_SIN_COMPLETAR,
+                PADRE_COMPLETADO,
+            ],
             id="put",
         ),
         pytest.param("delete", "/tasks/{id}", [TIENE_SUBTAREAS], id="delete"),
+        pytest.param(
+            "post",
+            "/tasks/{id}/subtasks",
+            [DEMASIADOS_NIVELES, PADRE_COMPLETADO],
+            id="post subtasks",
+        ),
+        pytest.param(
+            "post",
+            "/tasks/{id}/duplicate",
+            [PADRE_COMPLETADO],
+            id="post duplicate",
+        ),
     ],
 )
 def test_ca197_el_409_muestra_todos_sus_textos(esquema, metodo, ruta, textos):
-    respuestas = esquema["paths"][ruta][metodo]["responses"]
+    respuestas = leer_operacion(esquema, metodo, ruta)["responses"]
 
     # La spec no fija en que parte de la respuesta aparecen.
     conflicto = json.dumps(respuestas.get("409"), ensure_ascii=False)
@@ -280,3 +324,57 @@ def test_ca278_cada_persona_documenta_nombre_tareas_y_horas(esquema):
     assert por_persona["type"] == "array"
     persona = resolver(esquema, por_persona["items"])
     assert set(persona["properties"]) == {"assigned_to", "tasks", "hours"}
+
+
+# --- operaciones con varias tareas
+
+
+def test_ca366_la_lista_de_subtareas_documenta_su_cuerpo(esquema):
+    operacion = leer_operacion(esquema, "post", "/tasks/{id}/subtasks")
+
+    cuerpo = resolver(esquema, operacion["requestBody"])
+    assert cuerpo.get("required") is True
+    contenido = cuerpo["content"]["application/json"]
+    lista = resolver(esquema, contenido["schema"])
+    assert lista.get("type") == "array"
+    assert lista.get("minItems") == 1
+    elemento = resolver(esquema, lista["items"])
+    assert set(elemento["properties"]) == CAMPOS_DE_ENTRADA - {"parent_id"}
+    assert elemento["required"] == ["title"]
+
+
+def test_ca366_el_ejemplo_de_la_lista_si_lo_hay_no_lleva_parent_id(esquema):
+    operacion = leer_operacion(esquema, "post", "/tasks/{id}/subtasks")
+
+    cuerpo = resolver(esquema, operacion["requestBody"])
+    contenido = cuerpo["content"]["application/json"]
+    lista = resolver(esquema, contenido["schema"])
+    elemento = resolver(esquema, lista["items"])
+    # El ejemplo es opcional y puede estar en cualquiera de estos sitios.
+    ejemplos = [
+        sitio[clave]
+        for sitio in (contenido, lista, elemento)
+        for clave in ("example", "examples")
+        if clave in sitio
+    ]
+    assert "parent_id" not in json.dumps(ejemplos)
+
+
+@pytest.mark.parametrize(
+    ("ruta", "codigo"),
+    [("/tasks/{id}/complete", "200"), ("/tasks/{id}/duplicate", "201")],
+    ids=["complete", "duplicate"],
+)
+def test_ca367_responde_con_un_arbol_y_no_tiene_cuerpo(esquema, ruta, codigo):
+    respuesta = leer_respuesta(esquema, "post", ruta, codigo)
+
+    assert respuesta == leer_respuesta_200(esquema, "/tasks/{id}/tree")
+    assert "requestBody" not in leer_operacion(esquema, "post", ruta)
+
+
+def test_ca367_crear_varias_responde_con_un_array_de_tareas(esquema):
+    lista = leer_respuesta(esquema, "post", "/tasks/{id}/subtasks", "201")
+
+    assert lista.get("type") == "array"
+    tarea = leer_respuesta_200(esquema, "/tasks/{id}")
+    assert resolver(esquema, lista["items"]) == tarea

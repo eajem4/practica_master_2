@@ -11,7 +11,6 @@ import pytest
 from tests.utilidades import (
     crear_tarea,
     crear_tareas_de,
-    crear_trabajo_de_ejemplo,
     modificar_tarea,
 )
 
@@ -53,10 +52,8 @@ def test_ca266_sin_tareas_todo_esta_a_cero(cliente):
     }
 
 
-def test_ca267_tareas_y_horas_por_estado(cliente):
-    crear_trabajo_de_ejemplo(cliente)
-
-    assert pedir_resumen(cliente)["by_status"] == {
+def test_ca267_tareas_y_horas_por_estado(cliente_con_trabajo):
+    assert pedir_resumen(cliente_con_trabajo)["by_status"] == {
         "pendiente": {"tasks": 2, "hours": 3},
         "en progreso": {"tasks": 1, "hours": 1.5},
         "en revisión": {"tasks": 1, "hours": 0.5},
