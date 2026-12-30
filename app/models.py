@@ -48,6 +48,10 @@ def validar_titulo(titulo: str) -> str:
     return titulo
 
 
+def recortar_persona(persona):
+    return persona.strip() or None
+
+
 def convertir_horas(horas: object) -> object:
     """Convierte en número las horas recibidas como texto decimal.
 
@@ -74,6 +78,7 @@ def convertir_horas(horas: object) -> object:
 
 Texto: TypeAlias = Annotated[str, AfterValidator(validar_unicode)]
 Titulo: TypeAlias = Annotated[Texto, AfterValidator(validar_titulo)]
+Persona: TypeAlias = Annotated[Texto, AfterValidator(recortar_persona)]
 Horas: TypeAlias = Annotated[
     float,
     Field(ge=0, allow_inf_nan=False),
@@ -125,7 +130,7 @@ class TaskCreate(BaseModel):
             "Estado: pendiente, en progreso, en revisión o completada."
         ),
     )
-    assigned_to: Texto | None = Field(
+    assigned_to: Persona | None = Field(
         default=None,
         description="Persona asignada; null si la tarea está sin asignar.",
     )
