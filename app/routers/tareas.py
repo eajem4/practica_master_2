@@ -420,6 +420,22 @@ def consultar_arbol(id: IdTarea) -> Arbol:
     return arbol
 
 
+@router.post(
+    "/{id}/complete",
+    response_model=Arbol,
+    status_code=status.HTTP_200_OK,
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
+)
+def completar_tarea(id: IdTarea):
+    try:
+        arbol = storage.completar(id)
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if arbol is None:
+        raise error_no_encontrada()
+    return arbol
+
+
 @router.put(
     "/{id}",
     response_model=Task,

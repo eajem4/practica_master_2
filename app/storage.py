@@ -462,6 +462,15 @@ def calcular_progreso(id: int) -> Progreso | None:
     )
 
 
+def montar_arbol(id):
+    niveles = calcular_rama(id)
+    rama = [tareas[t] for nivel in niveles for t in sorted(nivel)]
+    nodos = {tarea.id: Arbol(**tarea.model_dump()) for tarea in rama}
+    for tarea in rama[1:]:
+        nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
+    return nodos[id]
+
+
 def construir_arbol(id: int) -> Arbol | None:
     """Construye el árbol que empieza en una tarea.
 
@@ -475,16 +484,7 @@ def construir_arbol(id: int) -> Arbol | None:
     with cerrojo:
         if id not in tareas:
             return None
-        niveles = calcular_rama(id)
-        rama = [tareas[t] for nivel in niveles for t in sorted(nivel)]
-    # La clave admite None solo por el tipo de parent_id: en rama[1:] todas
-    # las tareas tienen padre.
-    nodos: dict[int | None, Arbol] = {
-        tarea.id: Arbol(**tarea.model_dump()) for tarea in rama
-    }
-    for tarea in rama[1:]:
-        nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
-    return nodos[id]
+        return montar_arbol(id)
 
 
 def calcular_resumen() -> Resumen:
@@ -626,6 +626,23 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
         guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
         tareas[id] = tarea
     return tarea
+
+
+def completar(id):
+    with cerrojo:
+        if id not in tareas:
+            return None
+        completadas = {
+            t: tareas[t].model_copy(update={"status": "completada"})
+            for nivel in calcular_rama(id)
+            for t in nivel
+            if tareas[t].status != "completada"
+        }
+        if completadas:
+            nuevas = {**tareas, **completadas}
+            guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
+            tareas.update(completadas)
+        return montar_arbol(id)
 
 
 def eliminar(id: int, cascada: bool = False) -> bool:
