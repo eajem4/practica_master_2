@@ -36,6 +36,8 @@ NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
 PADRE_INEXISTENTE: str = "La tarea padre no existe"
 DEMASIADOS_NIVELES: str = "Se supera el máximo de 10 niveles"
 TIENE_SUBTAREAS: str = "La tarea tiene subtareas"
+TIENE_SIN_COMPLETAR: str = "La tarea tiene descendientes sin completar"
+PADRE_COMPLETADO: str = "La tarea padre está completada"
 FORMA_UN_CICLO: str = (
     "Una tarea no puede colgar de sí misma ni de sus descendientes"
 )
@@ -85,14 +87,20 @@ ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
 )
 ERROR_NIVELES: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "El padre está en el último nivel permitido; no cambia nada.",
+    "El padre está en el último nivel permitido, o está completado y la "
+    "tarea nueva no; no cambia nada.",
     DEMASIADOS_NIVELES,
+    PADRE_COMPLETADO,
 )
 ERROR_MOVER: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "Se forma un ciclo o se supera el máximo de niveles; no cambia nada.",
+    "Se forma un ciclo, se supera el máximo de niveles, se completa una "
+    "tarea con descendientes sin completar, o se mueve o se reabre una tarea "
+    "que queda sin completar dentro de un padre completado; no cambia nada.",
     FORMA_UN_CICLO,
     DEMASIADOS_NIVELES,
+    TIENE_SIN_COMPLETAR,
+    PADRE_COMPLETADO,
 )
 ERROR_SUBTAREAS: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
@@ -161,7 +169,9 @@ def error_padre_inexistente() -> RequestValidationError:
 
 
 def error_conflicto(mensaje: str) -> HTTPException:
-    """Prepara el error 409 de una operación que la jerarquía no permite.
+    """Prepara el error 409 de una operación que las tareas no permiten.
+
+    Puede deberse a la jerarquía o al estado completado.
 
     Args:
         mensaje: Texto para la respuesta.
@@ -193,8 +203,9 @@ def crear_tarea(datos: TaskCreate) -> Task:
 
     Raises:
         RequestValidationError: 422 si el padre indicado no existe.
-        HTTPException: 409 si se supera el máximo de niveles; 500 si la
-            tarea no se puede guardar.
+        HTTPException: 409 si se supera el máximo de niveles o si el padre
+            está completado y la tarea no; 500 si la tarea no se puede
+            guardar.
     """
     try:
         return storage.crear(datos)
@@ -202,6 +213,8 @@ def crear_tarea(datos: TaskCreate) -> Task:
         raise error_padre_inexistente() from error
     except storage.ErrorNiveles as error:
         raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
 
@@ -433,8 +446,10 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     Raises:
         RequestValidationError: 422 si el padre indicado no existe.
         HTTPException: 404 si ninguna tarea tiene ese id; 409 si se forma un
-            ciclo o se supera el máximo de niveles; 500 si la modificación no
-            se puede guardar.
+            ciclo, se supera el máximo de niveles, se completa con
+            descendientes sin completar o queda sin completar, al moverla o
+            reabrirla, dentro de un padre completado; 500 si la modificación
+            no se puede guardar.
     """
     try:
         tarea = storage.modificar(id, datos)
@@ -444,6 +459,10 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
         raise error_conflicto(FORMA_UN_CICLO) from error
     except storage.ErrorNiveles as error:
         raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorSinCompletar as error:
+        raise error_conflicto(TIENE_SIN_COMPLETAR) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
     if tarea is None:

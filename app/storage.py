@@ -2,7 +2,8 @@
 
 El estado se carga del fichero al arrancar la aplicación y cada cambio se
 guarda en él antes de aplicarlo en memoria. También comprueba la jerarquía de
-las tareas: padres que existen, sin ciclos y con un máximo de niveles. Las
+las tareas (padres que existen, sin ciclos y con un máximo de niveles) y, al
+crear y modificar, que una completada no deje descendientes sin completar. Las
 consultas (filtros, progreso, árbol y resumen) solo leen el estado en memoria.
 """
 
@@ -59,6 +60,14 @@ class ErrorCiclo(Exception):
 
 class ErrorSubtareas(Exception):
     """La tarea tiene subtareas y no se ha pedido la cascada."""
+
+
+class ErrorSinCompletar(Exception):
+    """La tarea tiene descendientes sin completar."""
+
+
+class ErrorPadreCompletado(Exception):
+    """La tarea quedaría sin completar dentro de un padre completado."""
 
 
 class FicheroDatos(BaseModel):
@@ -526,6 +535,19 @@ def calcular_resumen() -> Resumen:
     )
 
 
+def comprobar_estado_padre(id_padre, estado):
+    if id_padre is None or estado == "completada":
+        return
+    if tareas[id_padre].status == "completada":
+        raise ErrorPadreCompletado
+
+
+def comprobar_estado_descendientes(id):
+    for nivel in calcular_rama(id)[1:]:
+        if any(tareas[d].status != "completada" for d in nivel):
+            raise ErrorSinCompletar
+
+
 def crear(datos: TaskCreate) -> Task:
     """Crea una tarea con el siguiente id y la guarda.
 
@@ -538,6 +560,7 @@ def crear(datos: TaskCreate) -> Task:
     Raises:
         ErrorPadre: Si el padre indicado no existe.
         ErrorNiveles: Si el padre ya está en el último nivel permitido.
+        ErrorPadreCompletado: Si el padre está completado y la tarea, no.
         ErrorGuardado: Si no se puede guardar; la tarea no se crea.
     """
     global siguiente_id
@@ -547,6 +570,7 @@ def crear(datos: TaskCreate) -> Task:
                 raise ErrorPadre
             if len(calcular_linea(datos.parent_id)) >= NIVEL_MAXIMO:
                 raise ErrorNiveles
+        comprobar_estado_padre(datos.parent_id, datos.status)
         tarea = Task(id=siguiente_id, **datos.model_dump())
         # Primero el fichero: si falla el guardado, la memoria no cambia.
         guardar([*tareas.values(), tarea], ultimo_id=tarea.id)
@@ -572,6 +596,10 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
         ErrorCiclo: Si el padre es la propia tarea o una descendiente.
         ErrorNiveles: Si la tarea o alguna descendiente pasa del último nivel
             permitido.
+        ErrorSinCompletar: Si la tarea se completa y alguna descendiente está
+            sin completar.
+        ErrorPadreCompletado: Si la tarea se mueve o se reabre y queda sin
+            completar dentro de un padre completado.
         ErrorGuardado: Si no se puede guardar; la tarea no cambia.
     """
     with cerrojo:
@@ -585,6 +613,14 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
                 raise ErrorCiclo
             if len(linea) + len(calcular_rama(id)) > NIVEL_MAXIMO:
                 raise ErrorNiveles
+        previa = tareas[id]
+        if datos.status == "completada" and previa.status != "completada":
+            comprobar_estado_descendientes(id)
+        if (
+            datos.parent_id != previa.parent_id
+            or previa.status == "completada"
+        ):
+            comprobar_estado_padre(datos.parent_id, datos.status)
         tarea = Task(id=id, **datos.model_dump())
         nuevas = {**tareas, id: tarea}
         guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
