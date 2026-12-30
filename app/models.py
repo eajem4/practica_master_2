@@ -101,28 +101,7 @@ Estado: TypeAlias = Literal[
 IdPadre: TypeAlias = Annotated[int, Field(ge=1, strict=True)]
 
 
-class TaskCreate(BaseModel):
-    """Datos de entrada para crear o modificar una tarea.
-
-    Solo `title` es obligatorio; el resto toma su valor por defecto.
-    """
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [
-                {
-                    "title": "Revisar contrato",
-                    "description": "Leer las cláusulas",
-                    "priority": "alta",
-                    "effort_hours": 2.5,
-                    "status": "en progreso",
-                    "assigned_to": "Ana",
-                    "parent_id": None,
-                }
-            ]
-        }
-    )
-
+class DatosTarea(BaseModel):
     title: Titulo = Field(description="Título breve de la tarea.")
     description: Texto = Field(
         default="", description="Texto que describe la tarea."
@@ -147,6 +126,30 @@ class TaskCreate(BaseModel):
             "sin asignar."
         ),
     )
+
+
+class TaskCreate(DatosTarea):
+    """Datos de entrada para crear o modificar una tarea.
+
+    Solo `title` es obligatorio; el resto toma su valor por defecto.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "title": "Revisar contrato",
+                    "description": "Leer las cláusulas",
+                    "priority": "alta",
+                    "effort_hours": 2.5,
+                    "status": "en progreso",
+                    "assigned_to": "Ana",
+                    "parent_id": None,
+                }
+            ]
+        }
+    )
+
     parent_id: IdPadre | None = Field(
         default=None,
         description="Identificador del padre; null si la tarea es principal.",

@@ -579,6 +579,25 @@ def crear(datos: TaskCreate) -> Task:
     return tarea
 
 
+def crear_subtareas(id, lista):
+    global siguiente_id
+    with cerrojo:
+        if id not in tareas:
+            return None
+        if len(calcular_linea(id)) >= NIVEL_MAXIMO:
+            raise ErrorNiveles
+        for datos in lista:
+            comprobar_estado_padre(id, datos.status)
+        nuevas = {
+            nuevo_id: Task(id=nuevo_id, parent_id=id, **datos.model_dump())
+            for nuevo_id, datos in enumerate(lista, start=siguiente_id)
+        }
+        guardar([*tareas.values(), *nuevas.values()], ultimo_id=max(nuevas))
+        tareas.update(nuevas)
+        siguiente_id += len(nuevas)
+    return list(nuevas.values())
+
+
 def modificar(id: int, datos: TaskCreate) -> Task | None:
     """Sustituye todos los datos de una tarea, salvo su id.
 

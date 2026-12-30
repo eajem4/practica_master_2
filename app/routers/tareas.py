@@ -7,12 +7,13 @@ de su ruta, de su progreso y de su árbol. También da el resumen de todas.
 import logging
 from typing import Annotated, Any, TypeAlias
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from app import storage
 from app.models import (
     Arbol,
+    DatosTarea,
     Estado,
     Prioridad,
     Progreso,
@@ -434,6 +435,31 @@ def completar_tarea(id: IdTarea):
     if arbol is None:
         raise error_no_encontrada()
     return arbol
+
+
+@router.post(
+    "/{id}/subtasks",
+    response_model=list[Task],
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_NIVELES,
+        **ERROR_GUARDAR,
+    },
+)
+def crear_subtareas(id: IdTarea, lista: list[DatosTarea] = Body(min_length=1)):
+    try:
+        subtareas = storage.crear_subtareas(id, lista)
+    except storage.ErrorNiveles as error:
+        raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if subtareas is None:
+        raise error_no_encontrada()
+    return subtareas
 
 
 @router.put(
