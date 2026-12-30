@@ -664,6 +664,29 @@ def completar(id):
         return montar_arbol(id)
 
 
+def duplicar(id):
+    global siguiente_id
+    with cerrojo:
+        if id not in tareas:
+            return None
+        comprobar_estado_padre(tareas[id].parent_id, "pendiente")
+        rama = [t for nivel in calcular_rama(id) for t in sorted(nivel)]
+        ids = {t: nuevo_id for nuevo_id, t in enumerate(rama, siguiente_id)}
+        copias = {}
+        for t in rama:
+            id_padre = tareas[t].parent_id
+            cambios = {
+                "id": ids[t],
+                "status": "pendiente",
+                "parent_id": ids.get(id_padre, id_padre),
+            }
+            copias[ids[t]] = tareas[t].model_copy(update=cambios)
+        guardar([*tareas.values(), *copias.values()], ultimo_id=max(copias))
+        tareas.update(copias)
+        siguiente_id += len(copias)
+        return montar_arbol(ids[id])
+
+
 def eliminar(id: int, cascada: bool = False) -> bool:
     """Elimina una tarea de forma definitiva; su id no se reutiliza.
 

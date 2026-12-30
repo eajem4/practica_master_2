@@ -103,6 +103,11 @@ ERROR_MOVER: Respuestas = documentar_error(
     TIENE_SIN_COMPLETAR,
     PADRE_COMPLETADO,
 )
+ERROR_DUPLICAR: Respuestas = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "El padre de la tarea está completado; no cambia nada.",
+    PADRE_COMPLETADO,
+)
 ERROR_SUBTAREAS: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
     "La tarea tiene subtareas y no se pide la cascada; no cambia nada.",
@@ -460,6 +465,24 @@ def crear_subtareas(id: IdTarea, lista: list[DatosTarea] = Body(min_length=1)):
     if subtareas is None:
         raise error_no_encontrada()
     return subtareas
+
+
+@router.post(
+    "/{id}/duplicate",
+    response_model=Arbol,
+    status_code=status.HTTP_201_CREATED,
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_DUPLICAR, **ERROR_GUARDAR},
+)
+def duplicar_tarea(id: IdTarea):
+    try:
+        copia = storage.duplicar(id)
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if copia is None:
+        raise error_no_encontrada()
+    return copia
 
 
 @router.put(
