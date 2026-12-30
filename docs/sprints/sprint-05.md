@@ -53,6 +53,10 @@ Tomadas el 2026-12-30, al aprobar el sprint:
 9. **Dos casos precisados:** un `parent_id` no válido dentro de la lista también se ignora (HU-22-C9), y con datos anteriores una subtarea pendiente puede pasar a `en progreso` aunque su padre esté completado (HU-20-C8).
 10. **Descartado por el humano:** probar con Python 3.13 y decir en el `README.md` que solo se ha probado en Linux.
 
+Tomada el 2026-12-30, al revisar el borrador de la spec:
+
+11. **`PUT` sin `status` ni `parent_id` (P-30):** si se envía a una subtarea completada con el padre completado, se acepta (200): vuelve a `pendiente` y pasa a ser principal (HU-12-C3), porque cuenta el resultado final (HU-20-C12). El 409 "La tarea padre está completada" se aplica cuando se envía el mismo `parent_id` o el de otro padre completado. Precisa HU-20-C13, sin criterios nuevos.
+
 **Medidas para compensar el tamaño**, de `docs/propuesta-subtareas.md`:
 
 - Antes de aprobar la spec, comprobar que cada regla y cada error tienen un CA.
@@ -97,7 +101,7 @@ Por ser el `último sprint`, antes de cerrarlo:
 - **`README.md`:** lo escribe el humano antes del paso 8. Debe describir:
   - las tres operaciones nuevas: completar todo, crear varias subtareas y duplicar;
   - la regla del estado completado y los nuevos motivos del error 409;
-  - que un `PUT` sin `status` devuelve la tarea a `pendiente`, es decir, reabre una tarea completada, y que se rechaza si su padre está completado (HU-20-C13).
+  - que un `PUT` sin `status` devuelve la tarea a `pendiente`, es decir, reabre una tarea completada, con los dos casos de una subtarea cuyo padre está completado (HU-20-C13): si se envía el mismo `parent_id`, o el de otro padre completado, se rechaza (409); si tampoco se envía `parent_id`, se acepta y la tarea pasa a ser principal.
 
 ## Fuera del sprint
 
@@ -108,7 +112,159 @@ Por ser el `último sprint`, antes de cerrarlo:
 
 ## Tareas
 
-<!-- La rellena el arquitecto -->
+Cada tarea se puede guardar en un commit propio: al terminarla, están en verde sus CA, los de las tareas anteriores y los de los sprints 1 a 4 que este sprint no modifica. Los CA de las tareas siguientes pueden seguir en rojo.
+
+**CA modificados:**
+
+- CA-245, CA-246, CA-253 y CA-267: siguen en verde desde que el `tester` carga el "Trabajo de ejemplo" desde un fichero (paso 4), y no necesitan cambios en `app/`. S5-T01 debe mantenerlos en verde.
+- CA-195 y CA-197: en rojo hasta S5-T04, que añade la última ruta. Si sus pruebas están separadas por ruta, cada caso pasa a verde con la tarea que toca esa ruta.
+
+**CA nuevos que ya pasan antes de programar:** los que comprueban que algo se permite o se carga, o un orden que ya se cumple: CA-279, CA-286, CA-291 a CA-305 y CA-309. Es lo esperado: protegen de que HU-20 rechace de más.
+
+### S5-T01 — Controlar el estado completado
+
+- **Qué:** rechazar con 409, al crear y al modificar, los cambios que no cumplen RN-24, detrás del ciclo y del máximo de niveles, y mostrar en `/docs` los textos nuevos de los 409 de `POST /tasks` y `PUT /tasks/{id}`. Advertencias:
+  - Comprobar dentro del mismo cerrojo en el que se guarda.
+  - Completar mira todas las descendientes; crear, mover y reabrir, solo el padre directo.
+  - Comparar la tarea guardada con el resultado final: si no cambian ni el padre ni el paso a `completada` o desde ella, no se rechaza nada.
+  - No comprobar RN-24 al cargar el fichero.
+- **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-245, CA-246, CA-253, CA-267, CA-279, CA-280, CA-281, CA-282, CA-283, CA-284, CA-285, CA-286, CA-287, CA-288, CA-289, CA-290, CA-291, CA-292, CA-293, CA-294, CA-295, CA-296, CA-297, CA-298, CA-299, CA-300, CA-301, CA-302, CA-303, CA-304, CA-305, CA-306, CA-307, CA-308, CA-309
+- **Hecho cuando:** pasan los tests de esos CA, y los de los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
+
+### S5-T02 — Completar todo de una vez
+
+- **Qué:** añadir `POST /tasks/{id}/complete` (sección 5.13, RN-25 y RN-28). Advertencias:
+  - Comprobar, guardar una sola vez y cambiar la memoria, todo dentro del mismo cerrojo; primero el fichero y después la memoria.
+  - Preparar también el árbol de la respuesta dentro de ese cerrojo: si se suelta antes, otra petición puede cambiar o eliminar la tarea. El `Lock` no es reentrante, así que llamar dentro a `construir_arbol`, que lo toma, bloquea la aplicación: hay que separar la parte que no lo toma.
+  - No modificar las tareas guardadas en memoria antes de que el guardado termine bien.
+  - Si ya estaba todo completado, no escribir en el fichero.
+- **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-310, CA-311, CA-312, CA-313, CA-314, CA-315, CA-316, CA-317, CA-318, CA-319, CA-320
+- **Hecho cuando:** pasan los tests de CA-310 a CA-320, y los de S5-T01 y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
+
+### S5-T03 — Crear varias subtareas a la vez
+
+- **Qué:** añadir `POST /tasks/{id}/subtasks` (sección 5.14, RN-26 y RN-28), con una lista de una tarea como mínimo y una prueba de uso simultáneo. Advertencias:
+  - El modelo de cada elemento no debe tener `parent_id`: con `TaskCreate`, `"abc"` daría 422 (CA-342). Las validaciones se comparten con `TaskCreate`, sin copiarlas. `TaskCreate` y `Task` conservan sus campos y sus ejemplos (CA-196 y CA-198), y el modelo nuevo no hereda un ejemplo con `parent_id`.
+  - Calcular los identificadores, comprobar, guardar una sola vez y cambiar la memoria, todo dentro del mismo cerrojo. No llamar a `crear` por cada tarea: guardaría varias veces y, dentro del cerrojo, bloquearía la aplicación.
+  - Cambiar el siguiente identificador solo después de guardar.
+  - Aquí el padre inexistente da 404, no el 422 de `POST /tasks`.
+- **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-321, CA-322, CA-323, CA-324, CA-325, CA-326, CA-327, CA-328, CA-329, CA-330, CA-331, CA-332, CA-333, CA-334, CA-335, CA-336, CA-337, CA-338, CA-339, CA-340, CA-341, CA-342, CA-343, CA-344, CA-345, CA-346, CA-347, CA-366
+- **Hecho cuando:** pasan los tests de CA-321 a CA-347 y CA-366, y los de las tareas anteriores y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
+
+### S5-T04 — Duplicar una tarea
+
+- **Qué:** añadir `POST /tasks/{id}/duplicate` (sección 5.15, RN-27 y RN-28). Es la última ruta, así que completa los códigos, los textos de los 409 y las respuestas de `/docs`. Advertencias:
+  - Comprobar, calcular los identificadores, guardar una sola vez, cambiar la memoria y preparar el árbol de la respuesta, todo dentro del mismo cerrojo, que no es reentrante.
+  - Dentro de cada nivel, ordenar las originales por identificador, no por padre (CA-349). `calcular_rama` da conjuntos, que no tienen orden.
+  - Cambiar el siguiente identificador solo después de guardar.
+- **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
+- **Criterios:** CA-195, CA-197, CA-348, CA-349, CA-350, CA-351, CA-352, CA-353, CA-354, CA-355, CA-356, CA-357, CA-358, CA-359, CA-360, CA-361, CA-362, CA-363, CA-364, CA-365, CA-367
+- **Hecho cuando:** pasan los tests de esos CA, y la suite completa está en verde.
+
+### Cobertura
+
+HU-21-C5 está retirado: no lleva CA. HU-20-C1 lo cubre también CA-50, de un sprint anterior y sin cambios, para una tarea sin descendientes.
+
+| CA | Cambio | Historia | Tarea |
+|----|--------|----------|-------|
+| CA-195 | Modificado | HU-21-C1, HU-22-C1, HU-23-C1 (antes HU-11-C4, HU-11-C5, HU-12-C5, HU-14-C5, HU-16-C7, HU-17-C5, HU-18-C5, HU-19-C1) | S5-T04 |
+| CA-197 | Modificado | HU-20-C2, HU-20-C3, HU-20-C4, HU-22-C5, HU-22-C6, HU-23-C7 (antes HU-11-C4, HU-11-C5, HU-12-C5, HU-12-C6) | S5-T04 |
+| CA-245 | Modificado | HU-20-C7 (antes HU-17-C1, HU-17-C2, HU-17-C3) | S5-T01 |
+| CA-246 | Modificado | HU-20-C7 (antes HU-17-C1, HU-17-C2, HU-17-C3) | S5-T01 |
+| CA-253 | Modificado | HU-20-C7 (antes HU-17-C4) | S5-T01 |
+| CA-267 | Modificado | HU-20-C7 (antes HU-19-C1) | S5-T01 |
+| CA-279 | Nuevo | HU-20-C1 | S5-T01 |
+| CA-280 | Nuevo | HU-20-C2 | S5-T01 |
+| CA-281 | Nuevo | HU-20-C2 | S5-T01 |
+| CA-282 | Nuevo | HU-20-C2 | S5-T01 |
+| CA-283 | Nuevo | HU-20-C3 | S5-T01 |
+| CA-284 | Nuevo | HU-20-C3 | S5-T01 |
+| CA-285 | Nuevo | HU-20-C3 | S5-T01 |
+| CA-286 | Nuevo | HU-20-C3 | S5-T01 |
+| CA-287 | Nuevo | HU-20-C4 | S5-T01 |
+| CA-288 | Nuevo | HU-20-C4 | S5-T01 |
+| CA-289 | Nuevo | HU-20-C5 | S5-T01 |
+| CA-290 | Nuevo | HU-20-C5 | S5-T01 |
+| CA-291 | Nuevo | HU-20-C5 | S5-T01 |
+| CA-292 | Nuevo | HU-20-C6 | S5-T01 |
+| CA-293 | Nuevo | HU-20-C7 | S5-T01 |
+| CA-294 | Nuevo | HU-20-C8 | S5-T01 |
+| CA-295 | Nuevo | HU-20-C8 | S5-T01 |
+| CA-296 | Nuevo | HU-20-C8 | S5-T01 |
+| CA-297 | Nuevo | HU-20-C1, HU-20-C8 | S5-T01 |
+| CA-298 | Nuevo | HU-20-C9 | S5-T01 |
+| CA-299 | Nuevo | HU-20-C9 | S5-T01 |
+| CA-300 | Nuevo | HU-20-C10 | S5-T01 |
+| CA-301 | Nuevo | HU-20-C10 | S5-T01 |
+| CA-302 | Nuevo | HU-20-C10 | S5-T01 |
+| CA-303 | Nuevo | HU-20-C10 | S5-T01 |
+| CA-304 | Nuevo | HU-20-C11 | S5-T01 |
+| CA-305 | Nuevo | HU-20-C12 | S5-T01 |
+| CA-306 | Nuevo | HU-20-C12 | S5-T01 |
+| CA-307 | Nuevo | HU-20-C2, HU-20-C12 | S5-T01 |
+| CA-308 | Nuevo | HU-20-C13 | S5-T01 |
+| CA-309 | Nuevo | HU-20-C12, HU-20-C13 | S5-T01 |
+| CA-310 | Nuevo | HU-21-C1 | S5-T02 |
+| CA-311 | Nuevo | HU-21-C1 | S5-T02 |
+| CA-312 | Nuevo | HU-21-C2 | S5-T02 |
+| CA-313 | Nuevo | HU-21-C1 | S5-T02 |
+| CA-314 | Nuevo | HU-21-C3 | S5-T02 |
+| CA-315 | Nuevo | HU-21-C3 | S5-T02 |
+| CA-316 | Nuevo | HU-21-C4 | S5-T02 |
+| CA-317 | Nuevo | HU-21-C4, HU-04-C10 | S5-T02 |
+| CA-318 | Nuevo | HU-21-C6 | S5-T02 |
+| CA-319 | Nuevo | HU-21-C1 | S5-T02 |
+| CA-320 | Nuevo | HU-21-C7 | S5-T02 |
+| CA-321 | Nuevo | HU-22-C1 | S5-T03 |
+| CA-322 | Nuevo | HU-22-C1 | S5-T03 |
+| CA-323 | Nuevo | HU-22-C1 | S5-T03 |
+| CA-324 | Nuevo | HU-22-C2 | S5-T03 |
+| CA-325 | Nuevo | HU-22-C2, HU-22-C9 | S5-T03 |
+| CA-326 | Nuevo | HU-22-C2, HU-22-C3 | S5-T03 |
+| CA-327 | Nuevo | HU-22-C3 | S5-T03 |
+| CA-328 | Nuevo | HU-22-C3 | S5-T03 |
+| CA-329 | Nuevo | HU-22-C3 | S5-T03 |
+| CA-330 | Nuevo | HU-22-C3 | S5-T03 |
+| CA-331 | Nuevo | HU-22-C4 | S5-T03 |
+| CA-332 | Nuevo | HU-22-C5 | S5-T03 |
+| CA-333 | Nuevo | HU-22-C5 | S5-T03 |
+| CA-334 | Nuevo | HU-22-C6 | S5-T03 |
+| CA-335 | Nuevo | HU-22-C6 | S5-T03 |
+| CA-336 | Nuevo | HU-22-C7 | S5-T03 |
+| CA-337 | Nuevo | HU-22-C7 | S5-T03 |
+| CA-338 | Nuevo | HU-22-C7 | S5-T03 |
+| CA-339 | Nuevo | HU-22-C8 | S5-T03 |
+| CA-340 | Nuevo | HU-22-C2, HU-04-C10 | S5-T03 |
+| CA-341 | Nuevo | HU-22-C2, HU-04-C10 | S5-T03 |
+| CA-342 | Nuevo | HU-22-C9 | S5-T03 |
+| CA-343 | Nuevo | HU-22-C10 | S5-T03 |
+| CA-344 | Nuevo | HU-22-C10 | S5-T03 |
+| CA-345 | Nuevo | HU-22-C10, HU-04-C10 | S5-T03 |
+| CA-346 | Nuevo | HU-22-C11 | S5-T03 |
+| CA-347 | Nuevo | HU-22-C11 | S5-T03 |
+| CA-348 | Nuevo | HU-23-C1, HU-23-C8 | S5-T04 |
+| CA-349 | Nuevo | HU-23-C8 | S5-T04 |
+| CA-350 | Nuevo | HU-23-C1 | S5-T04 |
+| CA-351 | Nuevo | HU-23-C4 | S5-T04 |
+| CA-352 | Nuevo | HU-23-C2 | S5-T04 |
+| CA-353 | Nuevo | HU-23-C2 | S5-T04 |
+| CA-354 | Nuevo | HU-23-C3 | S5-T04 |
+| CA-355 | Nuevo | HU-23-C3 | S5-T04 |
+| CA-356 | Nuevo | HU-23-C1 | S5-T04 |
+| CA-357 | Nuevo | HU-23-C1 | S5-T04 |
+| CA-358 | Nuevo | HU-23-C5 | S5-T04 |
+| CA-359 | Nuevo | HU-23-C5 | S5-T04 |
+| CA-360 | Nuevo | HU-23-C5 | S5-T04 |
+| CA-361 | Nuevo | HU-23-C6 | S5-T04 |
+| CA-362 | Nuevo | HU-23-C6, HU-04-C10 | S5-T04 |
+| CA-363 | Nuevo | HU-23-C7 | S5-T04 |
+| CA-364 | Nuevo | HU-23-C2, HU-23-C7 | S5-T04 |
+| CA-365 | Nuevo | HU-20-C9, HU-23-C7 | S5-T04 |
+| CA-366 | Nuevo | HU-22-C1, HU-22-C8, HU-22-C9 | S5-T03 |
+| CA-367 | Nuevo | HU-21-C1, HU-22-C1, HU-23-C1 | S5-T04 |
 
 ## Cierre
 

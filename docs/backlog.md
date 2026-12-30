@@ -457,11 +457,11 @@ Como usuario, quiero que una tarea solo pueda estar completada si lo están toda
 - **HU-20-C10:** si coinciden varios rechazos 409, se avisa del primero en este orden: ciclo, máximo de niveles y, al final, los de esta historia. Los dos mensajes nuevos nunca coinciden entre sí. Por ejemplo, si el padre está completado y en el nivel 10, crear dentro una subtarea pendiente avisa del máximo de niveles.
 - **HU-20-C11:** puedo mover una tarea completada que tiene descendientes sin completar, algo que solo ocurre con datos anteriores a esta historia, también dentro de una tarea completada: al mover se miran solo la tarea movida y su nuevo padre.
 - **HU-20-C12:** si una modificación cambia a la vez el padre y el estado, cuenta el resultado final, es decir, el nuevo padre y el nuevo estado. Por ejemplo, con la tarea 1 completada y la 3 pendiente y sin subtareas, puedo mover la 3 dentro de la 1 si en la misma modificación la completo. Si la 3 estaba completada y la muevo dentro de la 1 pasándola a `pendiente`, se rechaza como en C4.
-- **HU-20-C13:** si modifico una tarea sin enviar el estado, vuelve a `pendiente`, su valor por defecto (HU-06-C7). Por eso, en una subtarea completada cuyo padre está completado cuenta como reabrirla y se rechaza como en C5, aunque solo quisiera cambiar el título. El `README.md`, que escribe el humano, lo explicará.
+- **HU-20-C13:** si modifico una tarea sin enviar el estado, vuelve a `pendiente`, su valor por defecto (HU-06-C7). Por eso, en una subtarea completada cuyo padre está completado cuenta como reabrirla: si envío el mismo `parent_id`, o el de otro padre completado, se rechaza (409) con el mensaje "La tarea padre está completada", aunque solo quisiera cambiar el título. Si tampoco envío `parent_id`, se acepta (200): pasa a ser principal (HU-12-C3) y queda `pendiente`, porque cuenta el resultado final (C12) y ya no tiene padre (P-30). El `README.md`, que escribe el humano, explicará los dos casos.
 
 **Choca con:** nada; añade rechazos a crear y modificar solo cuando hay subtareas. C10 amplía por el final el orden de HU-12-C7 y de la sección 5.4 de la spec, sin cambiar lo anterior. Rúbrica, criterio 3: las tareas sin padre ni subtareas funcionan igual
 **Datos ya guardados:** se cargan sin cambios aunque no cumplan la regla, que se aplica solo a los cambios nuevos
-**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29 y, el 2026-12-30, los mensajes, C10 a C13 y el paso a `en progreso` de C8
+**Dudas:** ninguna; el humano decidió C8 y C9 el 2026-12-29 y, el 2026-12-30, los mensajes, C10 a C13, el paso a `en progreso` de C8 y el caso de C13 en el que tampoco se envía `parent_id` (P-30)
 
 Depende de HU-11 y HU-12.
 
