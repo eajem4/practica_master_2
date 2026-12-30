@@ -1,7 +1,7 @@
 # SPEC — Gestor de tareas
 
-**Versión:** 5.0
-**Estado:** Borrador (sprint 05)
+**Versión:** 5.1
+**Estado:** Aprobada (2026-12-30)
 **Última actualización:** 2026-12-30
 
 ## 1. Objetivo
@@ -1141,7 +1141,7 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 | CA-305 | `PUT /tasks/{id}` · RN-24 · HU-20-C12 | las tareas 1, `completada`, y 2, principal, `pendiente` y sin subtareas | envío `{"title": "T", "parent_id": 1, "status": "completada"}` a `PUT /tasks/2` | recibo 200 con `parent_id=1` y `status="completada"` |
 | CA-306 | `PUT /tasks/{id}` · RN-24 · P-25 · HU-20-C12 | las tareas 1 y 2, principales y `completada` | envío `{"title": "T", "parent_id": 1, "status": "pendiente"}` a `PUT /tasks/2` | recibo 409 con `{"detail": "La tarea padre está completada"}` |
 | CA-307 | `PUT /tasks/{id}` · RN-24 · P-24 · HU-20-C2 · HU-20-C12 | las tareas 1, `completada`, y 2, principal y `pendiente`, con su subtarea 3, `pendiente` | envío `{"title": "T", "parent_id": 1, "status": "completada"}` a `PUT /tasks/2` | recibo 409 con `{"detail": "La tarea tiene descendientes sin completar"}` |
-| CA-308 | `PUT /tasks/{id}` · RN-09 · RN-24 · P-25 · HU-20-C13 | la tarea 1 y su subtarea 2, las dos `completada` | envío `{"title": "Nuevo", "parent_id": 1}`, sin `status`, a `PUT /tasks/2` | recibo 409 con `{"detail": "La tarea padre está completada"}` |
+| CA-308 | `PUT /tasks/{id}` · RN-09 · RN-24 · P-25 · P-30 · HU-20-C13 | dos casos: la tarea 1 y su subtarea 2, las dos `completada`; y las tareas 1 y 2, principales y `completada`, con la 3, `completada`, subtarea de la 1 | en el primero, envío `{"title": "Nuevo", "parent_id": 1}`, sin `status`, a `PUT /tasks/2`; en el segundo, `{"title": "Nuevo", "parent_id": 2}`, sin `status`, a `PUT /tasks/3` | en cada caso recibo 409 con `{"detail": "La tarea padre está completada"}` |
 | CA-309 | `PUT /tasks/{id}` · RN-09 · RN-24 · P-30 · HU-20-C12 · HU-20-C13 | la tarea 1 y su subtarea 2, las dos `completada` | envío `{"title": "Nuevo"}`, sin `parent_id` ni `status`, a `PUT /tasks/2` | recibo 200 con `title="Nuevo"`, `parent_id=null` y `status="pendiente"` |
 
 ### Completar todo de una vez
@@ -1159,6 +1159,7 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 | CA-318 | `POST /tasks/{id}/complete` · RN-25 · HU-21-C6 | los datos anteriores, con una tarea más en el fichero: la 6, `pendiente`, subtarea de la 3, con `ultimo_id=6` | completo todo en 2 | recibo 200 con la tarea 2, que contiene la 3, que contiene la 6, las tres con `status="completada"` |
 | CA-319 | `POST /tasks/{id}/complete` · RN-25 · HU-21-C1 | los datos anteriores | completo todo en 1, que ya estaba completada | recibo 200 con la tarea 1, que contiene la 2, que contiene la 3, las tres con `status="completada"` |
 | CA-320 | `POST /tasks/{id}/complete` · RN-25 · HU-21-C7 | el fichero de datos contiene `{"tareas": [{"id": 1, "title": "A", "status": "completada"}, {"id": 2, "title": "B", "status": "completada", "parent_id": 1}]}`; arranco la aplicación | completo todo en 1 | recibo 200 con la tarea 1, que contiene la 2, las dos con `status="completada"`, y nada cambia |
+| CA-370 | `POST /tasks/{id}/complete` · RN-02 · RN-14 · RN-25 · HU-21-C2 | existían las tareas 1 y 2, principales, y he eliminado la 2; he completado todo en 1, con respuesta 200, y se reinicia la aplicación | envío `{"title": "Z"}` a `POST /tasks` | recibo 201 con `id=3` |
 
 ### Crear varias subtareas a la vez
 
@@ -1189,8 +1190,9 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 | CA-343 | `POST /tasks/{id}/subtasks` · RN-07 · P-26 · HU-22-C10 | existe solo la tarea 1 | envío a 999 la lista `[{"title": "A"}, {}]` | recibo 422 con `loc=["body", 1, "title"]`, no 404 |
 | CA-344 | `POST /tasks/{id}/subtasks` · RN-16 · RN-24 · P-15 · P-26 · HU-22-C10 | una cadena completada de 10 niveles | envío a 10 la lista `[{"title": "A"}]` | recibo 409 con `{"detail": "Se supera el máximo de 10 niveles"}` |
 | CA-345 | `POST /tasks/{id}/subtasks` · P-10 · HU-04-C10 · HU-22-C10 | — | envío a `abc`, una cada vez, las listas `[{"title": "A"}]` y `[{}]` | en cada caso recibo 422 en JSON, con errores con el formato de P-10; en el primero, solo con `loc=["path", "id"]`; en el segundo, con `["path", "id"]` y `["body", 0, "title"]` |
-| CA-346 | `POST /tasks/{id}/subtasks` · RN-28 · HU-22-C11 | el fichero de datos contiene 2000 tareas principales, de la 1 a la 2000, con `ultimo_id=2000`; arranco la aplicación | envío a 1, a la vez, ocho listas de cinco tareas, como describe la sección 8, y después pido `GET /tasks` | las ocho respuestas son 201; los cinco `id` de cada una son consecutivos, en el orden de su lista; los 40 `id` son, sin repetir, del 2001 al 2040; y `GET /tasks` contiene 2040 tareas, con las 40 nuevas iguales a las de las respuestas |
+| CA-346 | `POST /tasks/{id}/subtasks` · RN-28 · HU-22-C11 | el fichero de datos contiene 2000 tareas principales, de la 1 a la 2000, con `ultimo_id=2000`; arranco la aplicación | envío a 1, a la vez, ocho listas de cinco tareas, las 40 con títulos distintos, como describe la sección 8, y después pido `GET /tasks` | las ocho respuestas son 201; los cinco `id` de cada una son consecutivos, en el orden de su lista; los 40 `id` son, sin repetir, del 2001 al 2040; y `GET /tasks` contiene 2040 tareas, con las 40 nuevas iguales a las de las respuestas |
 | CA-347 | `POST /tasks/{id}/subtasks` · RN-12 · RN-28 · HU-22-C11 | el fichero de CA-346; arranco la aplicación y he enviado a 1, a la vez, las ocho listas de CA-346 | leo el fichero de datos | tiene `ultimo_id=2040` y exactamente las tareas 1 a 2040, con las 40 nuevas iguales a las de las respuestas |
+| CA-368 | `POST /tasks/{id}/subtasks` · RN-02 · RN-14 · RN-26 · HU-22-C1 | existían las tareas 1 y 2, principales, y he eliminado la 2 | envío a 1 la lista `[{"title": "A"}]` | recibo 201 y una sola tarea, con `id=3` |
 
 ### Duplicar una tarea
 
@@ -1214,6 +1216,7 @@ el informe del `qa-tester`. Se distinguen por la palabra `Manual`.
 | CA-363 | `POST /tasks/{id}/duplicate` · RN-04 · RN-27 · P-25 · HU-23-C7 | la tarea 1 y su subtarea 2, las dos `completada` | duplico la tarea 2 | recibo 409 con `{"detail": "La tarea padre está completada"}` y nada cambia |
 | CA-364 | `POST /tasks/{id}/duplicate` · RN-27 · HU-23-C2 · HU-23-C7 | la tarea 1, principal, y su subtarea 2, las dos `completada` | duplico la tarea 1 | recibo 201 con la tarea 3, que contiene la 4, las dos con `status="pendiente"` |
 | CA-365 | `POST /tasks/{id}/duplicate` · RN-24 · RN-27 · HU-20-C9 · HU-23-C7 | los datos anteriores | duplico la tarea 3, cuyo padre está `pendiente`, aunque la 1 esté `completada` | recibo 201 con `id=6`, `parent_id=2` y `status="pendiente"` |
+| CA-369 | `POST /tasks/{id}/duplicate` · RN-02 · RN-14 · RN-27 · HU-23-C1 | existían las tareas 1 y 2, principales, y he eliminado la 2 | duplico la tarea 1 | recibo 201 con `id=3` |
 
 ### Documentación interactiva
 
@@ -1300,10 +1303,10 @@ Todos piden `GET /openapi.json`, como indica la sección 5.9.
 
 ## 9. Preguntas abiertas
 
-Hay una abierta: P-30, del sprint 5. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
+No queda ninguna abierta. El humano decidió P-01 a P-06 el 2026-12-29, y P-07
 al aprobar HU-05 y el sprint 2. P-08 a P-12 se decidieron el 2026-12-29 en la
 sesión principal, por delegación expresa del humano. P-13 a P-19, del sprint 3,
-las decidió el humano el 2026-12-29, y P-20 a P-23, del sprint 4, y P-24 a P-29,
+las decidió el humano el 2026-12-29, y P-20 a P-23, del sprint 4, y P-24 a P-30,
 del sprint 5, el 2026-12-30.
 
 - [x] **P-01:** ¿cómo se representa una tarea sin asignar? *Decisión:*
@@ -1331,7 +1334,7 @@ del sprint 5, el 2026-12-30.
   de una tarea eliminada? *Decisión:* con una clave nueva y opcional en el
   fichero de datos, `ultimo_id`. Si falta o es menor que el mayor `id`, se usa el
   mayor `id`. Afecta a CA-02, CA-07, CA-15, CA-47, CA-48, CA-49, CA-71,
-  CA-89, CA-108 y CA-113.
+  CA-89, CA-108, CA-113 y CA-368 a CA-370.
 - [x] **P-09:** ¿con qué código y qué texto se avisa de que no se ha podido
   guardar una modificación o una eliminación? *Decisión:* 500, como al crear. Al
   modificar, el mismo texto que al crear; al eliminar,
@@ -1424,12 +1427,12 @@ del sprint 5, el 2026-12-30.
 - [x] **P-29:** ¿se corrigen los cuatro límites conocidos que contradecían a esta
   spec? *Decisión:* no; se aceptan y se describen en la sección 5.16. No afecta a
   ningún CA.
-- [ ] **P-30:** HU-20-C13 dice que modificar sin `status` una subtarea completada
-  dentro de un padre completado se rechaza. ¿También si tampoco se envía
-  `parent_id`? Sin él la tarea pasa a ser principal (HU-12-C3), y según HU-20-C12
-  cuenta el resultado final. *Supuesto:* no se rechaza: recibe 200 y queda como
-  principal y `pendiente`. HU-20-C13 se aplica cuando se envía el mismo `parent_id`.
-  Afecta a CA-309.
+- [x] **P-30:** modificar sin `status` una subtarea completada dentro de un padre
+  completado se rechaza (HU-20-C13). ¿También si tampoco se envía `parent_id`?
+  *Decisión:* no; recibe 200 y queda como principal (HU-12-C3) y `pendiente`, porque
+  cuenta el resultado final (HU-20-C12). El 409 "La tarea padre está completada" se
+  aplica si se envía el mismo `parent_id` o el de otro padre completado. Afecta a
+  CA-308 y CA-309.
 
 ## 10. Historial de cambios
 
@@ -1449,3 +1452,4 @@ del sprint 5, el 2026-12-30.
 | 4.0 | 2026-12-30 | Sprint 04: filtros del listado, progreso, árbol y resumen (HU-16 a HU-19). `assigned_to` se guarda sin espacios alrededor, y vacío es `null`, también al cargar. "Buscar o filtrar tareas" sale de "Fuera de alcance". RN-18 a RN-23 nuevas; RN-18 completa a RN-13, que sigue vigente. Rutas nuevas `/tasks/{id}/progress`, `/tasks/{id}/tree` y `/tasks/summary`. P-20 a P-23 abiertas | Nuevos: CA-206…CA-244 (HU-16), CA-245…CA-256 (HU-17), CA-257…CA-265 (HU-18) y CA-266…CA-278 (HU-19). Modificados: CA-97 (HU-16) y CA-195 (HU-16, HU-17, HU-18 y HU-19). Eliminados: ninguno |
 | 4.1 | 2026-12-30 | Sprint 04, correcciones tras el `criticator` (HU-16, HU-18 y HU-19): P-20 a P-23 decididas con su supuesto; P-18 rige también `root`; RN-13 y la sección 8 citan RN-18; RN-23 y P-23 dejan fuera del contrato la posición de otros caracteres; la sección 5.9 precisa el ejemplo del árbol. Se amplían CA-224 y CA-225 (HU-16), CA-265 (HU-18) y CA-275 y CA-278 (HU-19), que siguen siendo Nuevos en el sprint; CA-220 (HU-16) solo añade la referencia a P-18 | Nuevos: ninguno. Modificados: ninguno. Eliminados: ninguno |
 | 5.0 | 2026-12-30 | Sprint 05 (`último sprint`): control del estado completado, completar todo, crear varias subtareas y duplicar (HU-20 a HU-23). RN-24 a RN-28 nuevas; RN-24 completa a RN-13, y RN-25 es una excepción a RN-09, que sigue vigente; ninguna regla se sustituye. Rutas nuevas `POST /tasks/{id}/complete`, `/subtasks` y `/duplicate`. Límites conocidos en la sección 5.16, citados en RN-07 y en las secciones 5, 5.1, 5.4 y 5.6. El "Trabajo de ejemplo" se carga desde el fichero. P-24 a P-29 decididas y P-30 abierta | Nuevos: CA-279…CA-309 (HU-20), CA-310…CA-320 (HU-21), CA-321…CA-347 (HU-22), CA-348…CA-365 (HU-23; CA-365, también HU-20), CA-366 (HU-22) y CA-367 (HU-21, HU-22 y HU-23). Modificados: CA-195 (HU-21, HU-22 y HU-23), CA-197 (HU-20, HU-22 y HU-23), CA-245, CA-246, CA-253 y CA-267 (HU-20). Eliminados: ninguno |
+| 5.1 | 2026-12-30 | Sprint 05, correcciones tras el `criticator` (HU-20 a HU-23): P-30 decidida; se comprueba que completar todo, crear varias subtareas y duplicar no reutilizan el `id` de una tarea eliminada (RN-02 y RN-14). No cambia ninguna regla ni el contrato. Se amplía CA-308 (HU-20) y se precisa CA-346 (HU-22), que siguen siendo Nuevos en el sprint | Nuevos: CA-368 (HU-22), CA-369 (HU-23) y CA-370 (HU-21). Modificados: ninguno. Eliminados: ninguno |

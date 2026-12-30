@@ -135,13 +135,13 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
 ### S5-T02 — Completar todo de una vez
 
 - **Qué:** añadir `POST /tasks/{id}/complete` (sección 5.13, RN-25 y RN-28). Advertencias:
-  - Comprobar, guardar una sola vez y cambiar la memoria, todo dentro del mismo cerrojo; primero el fichero y después la memoria.
+  - Comprobar, guardar una sola vez y cambiar la memoria, todo dentro del mismo cerrojo; primero el fichero y después la memoria. Las pruebas no detectan si algo queda fuera del cerrojo: se revisa leyendo el código.
   - Preparar también el árbol de la respuesta dentro de ese cerrojo: si se suelta antes, otra petición puede cambiar o eliminar la tarea. El `Lock` no es reentrante, así que llamar dentro a `construir_arbol`, que lo toma, bloquea la aplicación: hay que separar la parte que no lo toma.
   - No modificar las tareas guardadas en memoria antes de que el guardado termine bien.
   - Si ya estaba todo completado, no escribir en el fichero.
 - **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
-- **Criterios:** CA-310, CA-311, CA-312, CA-313, CA-314, CA-315, CA-316, CA-317, CA-318, CA-319, CA-320
-- **Hecho cuando:** pasan los tests de CA-310 a CA-320, y los de S5-T01 y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
+- **Criterios:** CA-310, CA-311, CA-312, CA-313, CA-314, CA-315, CA-316, CA-317, CA-318, CA-319, CA-320, CA-370
+- **Hecho cuando:** pasan los tests de CA-310 a CA-320 y CA-370, y los de S5-T01 y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
 
 ### S5-T03 — Crear varias subtareas a la vez
 
@@ -151,17 +151,17 @@ Cada tarea se puede guardar en un commit propio: al terminarla, están en verde 
   - Cambiar el siguiente identificador solo después de guardar.
   - Aquí el padre inexistente da 404, no el 422 de `POST /tasks`.
 - **Ficheros:** `app/models.py`, `app/storage.py`, `app/routers/tareas.py` (se modifican)
-- **Criterios:** CA-321, CA-322, CA-323, CA-324, CA-325, CA-326, CA-327, CA-328, CA-329, CA-330, CA-331, CA-332, CA-333, CA-334, CA-335, CA-336, CA-337, CA-338, CA-339, CA-340, CA-341, CA-342, CA-343, CA-344, CA-345, CA-346, CA-347, CA-366
-- **Hecho cuando:** pasan los tests de CA-321 a CA-347 y CA-366, y los de las tareas anteriores y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
+- **Criterios:** CA-321, CA-322, CA-323, CA-324, CA-325, CA-326, CA-327, CA-328, CA-329, CA-330, CA-331, CA-332, CA-333, CA-334, CA-335, CA-336, CA-337, CA-338, CA-339, CA-340, CA-341, CA-342, CA-343, CA-344, CA-345, CA-346, CA-347, CA-366, CA-368
+- **Hecho cuando:** pasan los tests de CA-321 a CA-347, CA-366 y CA-368, y los de las tareas anteriores y los sprints 1 a 4 siguen en verde, salvo CA-195 y CA-197.
 
 ### S5-T04 — Duplicar una tarea
 
 - **Qué:** añadir `POST /tasks/{id}/duplicate` (sección 5.15, RN-27 y RN-28). Es la última ruta, así que completa los códigos, los textos de los 409 y las respuestas de `/docs`. Advertencias:
-  - Comprobar, calcular los identificadores, guardar una sola vez, cambiar la memoria y preparar el árbol de la respuesta, todo dentro del mismo cerrojo, que no es reentrante.
+  - Comprobar, calcular los identificadores, guardar una sola vez, cambiar la memoria y preparar el árbol de la respuesta, todo dentro del mismo cerrojo, que no es reentrante. Las pruebas no detectan si algo queda fuera del cerrojo: se revisa leyendo el código.
   - Dentro de cada nivel, ordenar las originales por identificador, no por padre (CA-349). `calcular_rama` da conjuntos, que no tienen orden.
   - Cambiar el siguiente identificador solo después de guardar.
 - **Ficheros:** `app/storage.py`, `app/routers/tareas.py` (se modifican)
-- **Criterios:** CA-195, CA-197, CA-348, CA-349, CA-350, CA-351, CA-352, CA-353, CA-354, CA-355, CA-356, CA-357, CA-358, CA-359, CA-360, CA-361, CA-362, CA-363, CA-364, CA-365, CA-367
+- **Criterios:** CA-195, CA-197, CA-348, CA-349, CA-350, CA-351, CA-352, CA-353, CA-354, CA-355, CA-356, CA-357, CA-358, CA-359, CA-360, CA-361, CA-362, CA-363, CA-364, CA-365, CA-367, CA-369
 - **Hecho cuando:** pasan los tests de esos CA, y la suite completa está en verde.
 
 ### Cobertura
@@ -265,6 +265,9 @@ HU-21-C5 está retirado: no lleva CA. HU-20-C1 lo cubre también CA-50, de un sp
 | CA-365 | Nuevo | HU-20-C9, HU-23-C7 | S5-T04 |
 | CA-366 | Nuevo | HU-22-C1, HU-22-C8, HU-22-C9 | S5-T03 |
 | CA-367 | Nuevo | HU-21-C1, HU-22-C1, HU-23-C1 | S5-T04 |
+| CA-368 | Nuevo | HU-22-C1 | S5-T03 |
+| CA-369 | Nuevo | HU-23-C1 | S5-T04 |
+| CA-370 | Nuevo | HU-21-C2 | S5-T02 |
 
 ## Cierre
 
