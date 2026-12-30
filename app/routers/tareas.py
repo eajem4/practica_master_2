@@ -251,9 +251,12 @@ def consultar_tarea(id: IdTarea) -> Task:
 
 @router.get("", response_model=list[Task], status_code=status.HTTP_200_OK)
 def listar_tareas(
-    status: Annotated[
+    # El alias mantiene `status` en la API sin tapar el `status` de FastAPI.
+    estado: Annotated[
         Estado | None,
-        Query(description="Estado que deben tener las tareas."),
+        Query(
+            alias="status", description="Estado que deben tener las tareas."
+        ),
     ] = None,
     priority: Annotated[
         Prioridad | None,
@@ -289,7 +292,7 @@ def listar_tareas(
     Sin filtros, devuelve todas las tareas.
     \f
     Args:
-        status: Estado que deben tener; `None` para no filtrar.
+        estado: Estado que deben tener; `None` para no filtrar.
         priority: Prioridad que deben tener; `None` para no filtrar.
         assigned_to: Persona asignada; en blanco, las tareas sin asignar;
             `None` para no filtrar.
@@ -299,7 +302,7 @@ def listar_tareas(
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    return storage.listar(status, priority, assigned_to, root, q)
+    return storage.listar(estado, priority, assigned_to, root, q)
 
 
 @router.get(
