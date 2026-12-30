@@ -237,7 +237,7 @@ El proyecto combina tres prácticas:
 - **SDD (desarrollo guiado por especificación):** antes de programar, el comportamiento se describe en `docs/spec.md`, una única especificación que crece con cada sprint. Todo cambio de comportamiento pasa primero por ella.
 - **TDD (desarrollo guiado por pruebas):** las pruebas se escriben a partir de la especificación y antes que el código. Primero fallan, después se programa hasta que pasan y, por último, se mejora el código sin cambiar lo que hace.
 
-Cada criterio se puede seguir de principio a fin: historia (`HU`), criterio de aceptación en la especificación (`CA`), tarea del sprint, prueba y código. El nombre de cada prueba incluye el `CA` que comprueba.
+Cada criterio se puede seguir de principio a fin: historia (`HU`), criterio de aceptación en la especificación (`CA`), tarea del sprint, prueba y código. El nombre de cada prueba incluye el `CA` que comprueba. Solo los criterios de la entrega, como los de este README, se comprueban a mano y no tienen prueba.
 
 ## Uso de asistentes de IA
 
