@@ -10,7 +10,7 @@ from tests.utilidades import (
     comprobar_formato_de_errores,
     comprobar_veo,
     crear_tarea,
-    crear_trabajo_de_ejemplo,
+    trabajo_de_ejemplo,
 )
 
 pytestmark = pytest.mark.usefixtures("limite_de_tiempo")
@@ -63,10 +63,8 @@ def fichero_con_subtareas(completadas, total):
 # --- recuento
 
 
-def test_ca245_progreso_de_una_tarea_con_descendientes(cliente):
-    crear_trabajo_de_ejemplo(cliente)
-
-    assert pedir_progreso(cliente, 1) == {
+def test_ca245_progreso_de_una_tarea_con_descendientes(cliente_con_trabajo):
+    assert pedir_progreso(cliente_con_trabajo, 1) == {
         "total_descendants": 4,
         "descendants_by_status": {
             "pendiente": 1,
@@ -80,10 +78,10 @@ def test_ca245_progreso_de_una_tarea_con_descendientes(cliente):
     }
 
 
-def test_ca246_la_propia_tarea_no_cuenta_en_el_porcentaje(cliente):
-    crear_trabajo_de_ejemplo(cliente)
-
-    assert pedir_progreso(cliente, 2) == {
+def test_ca246_la_propia_tarea_no_cuenta_en_el_porcentaje(
+    cliente_con_trabajo,
+):
+    assert pedir_progreso(cliente_con_trabajo, 2) == {
         "total_descendants": 2,
         "descendants_by_status": {
             "pendiente": 1,
@@ -191,14 +189,15 @@ def test_ca252_puede_estar_al_100_con_horas_pendientes(cliente):
 # --- sin efectos y errores
 
 
-def test_ca253_ver_el_progreso_no_cambia_ningun_dato(cliente, ruta_db):
-    creadas = crear_trabajo_de_ejemplo(cliente)
+def test_ca253_ver_el_progreso_no_cambia_ningun_dato(
+    cliente_con_trabajo, ruta_db
+):
     contenido_previo = ruta_db.read_bytes()
-    pedir_progreso(cliente, 1)
+    pedir_progreso(cliente_con_trabajo, 1)
 
-    respuesta = cliente.get("/tasks")
+    respuesta = cliente_con_trabajo.get("/tasks")
 
-    comprobar_veo(respuesta, creadas, *range(1, 7))
+    comprobar_veo(respuesta, trabajo_de_ejemplo(), *range(1, 7))
     assert [tarea["effort_hours"] for tarea in respuesta.json()] == [
         2,
         3,

@@ -8,6 +8,12 @@ from fastapi.testclient import TestClient
 
 from app import storage
 from app.main import app
+from tests.utilidades import (
+    arrancar,
+    datos_anteriores,
+    escribir_fichero_de_datos,
+    trabajo_de_ejemplo,
+)
 
 SEGUNDOS_POR_PRUEBA = 20
 
@@ -61,4 +67,20 @@ def cliente(ruta_db):
 def cliente_sin_relanzar(ruta_db):
     """Cliente que devuelve los fallos del servidor como 500, sin relanzarlos."""
     with TestClient(app, raise_server_exceptions=False) as cliente_http:
+        yield cliente_http
+
+
+@pytest.fixture
+def cliente_con_trabajo(ruta_db):
+    """Cliente de la API arrancada con el "Trabajo de ejemplo" (seccion 7)."""
+    escribir_fichero_de_datos(ruta_db, trabajo_de_ejemplo())
+    with arrancar() as cliente_http:
+        yield cliente_http
+
+
+@pytest.fixture
+def cliente_con_datos_anteriores(ruta_db):
+    """Cliente de la API arrancada con los "Datos anteriores" (seccion 7)."""
+    escribir_fichero_de_datos(ruta_db, datos_anteriores())
+    with arrancar() as cliente_http:
         yield cliente_http

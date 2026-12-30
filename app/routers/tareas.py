@@ -1,18 +1,21 @@
 """Endpoints de tareas (`/tasks`).
 
 Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
-de su ruta, de su progreso y de su árbol. También da el resumen de todas.
+de su ruta, de su progreso y de su árbol. También da el resumen de todas y
+permite cambiar varias a la vez: completar una tarea con sus descendientes,
+crear varias subtareas y duplicar una tarea con sus descendientes.
 """
 
 import logging
 from typing import Annotated, Any, TypeAlias
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from app import storage
 from app.models import (
     Arbol,
+    DatosTarea,
     Estado,
     Prioridad,
     Progreso,
@@ -36,6 +39,8 @@ NO_ELIMINADA: str = "No se ha podido eliminar la tarea"
 PADRE_INEXISTENTE: str = "La tarea padre no existe"
 DEMASIADOS_NIVELES: str = "Se supera el máximo de 10 niveles"
 TIENE_SUBTAREAS: str = "La tarea tiene subtareas"
+TIENE_SIN_COMPLETAR: str = "La tarea tiene descendientes sin completar"
+PADRE_COMPLETADO: str = "La tarea padre está completada"
 FORMA_UN_CICLO: str = (
     "Una tarea no puede colgar de sí misma ni de sus descendientes"
 )
@@ -83,16 +88,28 @@ ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
     "Ninguna tarea tiene ese identificador.",
     NO_ENCONTRADA,
 )
-ERROR_NIVELES: Respuestas = documentar_error(
+ERROR_CONFLICTO_CREAR: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "El padre está en el último nivel permitido; no cambia nada.",
+    "El padre está en el último nivel permitido, o está completado y se crea "
+    "alguna tarea sin completar; no cambia nada.",
     DEMASIADOS_NIVELES,
+    PADRE_COMPLETADO,
 )
-ERROR_MOVER: Respuestas = documentar_error(
+ERROR_CONFLICTO_MODIFICAR: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "Se forma un ciclo o se supera el máximo de niveles; no cambia nada.",
+    "Se forma un ciclo, se supera el máximo de niveles, se completa una "
+    "tarea con descendientes sin completar, o se mueve o se reabre una tarea "
+    "que queda sin completar dentro de un padre completado; no cambia nada.",
     FORMA_UN_CICLO,
     DEMASIADOS_NIVELES,
+    TIENE_SIN_COMPLETAR,
+    PADRE_COMPLETADO,
+)
+ERROR_CONFLICTO_DUPLICAR: Respuestas = documentar_error(
+    status.HTTP_409_CONFLICT,
+    "El padre de la tarea está completado y la copia quedaría sin completar; "
+    "no cambia nada.",
+    PADRE_COMPLETADO,
 )
 ERROR_SUBTAREAS: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
@@ -101,7 +118,7 @@ ERROR_SUBTAREAS: Respuestas = documentar_error(
 )
 ERROR_GUARDAR: Respuestas = documentar_error(
     status.HTTP_500_INTERNAL_SERVER_ERROR,
-    "La tarea no se puede guardar; no cambia nada.",
+    "Los datos no se pueden guardar; no cambia nada.",
     NO_GUARDADA,
 )
 ERROR_ELIMINAR: Respuestas = documentar_error(
@@ -161,7 +178,9 @@ def error_padre_inexistente() -> RequestValidationError:
 
 
 def error_conflicto(mensaje: str) -> HTTPException:
-    """Prepara el error 409 de una operación que la jerarquía no permite.
+    """Prepara el error 409 de una operación que las tareas no permiten.
+
+    Puede deberse a la jerarquía o al estado completado.
 
     Args:
         mensaje: Texto para la respuesta.
@@ -180,7 +199,11 @@ def error_conflicto(mensaje: str) -> HTTPException:
     "",
     response_model=Task,
     status_code=status.HTTP_201_CREATED,
-    responses={**ERROR_CUERPO, **ERROR_NIVELES, **ERROR_GUARDAR},
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_CONFLICTO_CREAR,
+        **ERROR_GUARDAR,
+    },
 )
 def crear_tarea(datos: TaskCreate) -> Task:
     """Crea una tarea y la devuelve con su identificador.
@@ -193,8 +216,9 @@ def crear_tarea(datos: TaskCreate) -> Task:
 
     Raises:
         RequestValidationError: 422 si el padre indicado no existe.
-        HTTPException: 409 si se supera el máximo de niveles; 500 si la
-            tarea no se puede guardar.
+        HTTPException: 409 si se supera el máximo de niveles o si el padre
+            está completado y la tarea no; 500 si la tarea no se puede
+            guardar.
     """
     try:
         return storage.crear(datos)
@@ -202,6 +226,8 @@ def crear_tarea(datos: TaskCreate) -> Task:
         raise error_padre_inexistente() from error
     except storage.ErrorNiveles as error:
         raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
 
@@ -407,6 +433,129 @@ def consultar_arbol(id: IdTarea) -> Arbol:
     return arbol
 
 
+@router.post(
+    "/{id}/complete",
+    response_model=Arbol,
+    status_code=status.HTTP_200_OK,
+    responses={**ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
+)
+def completar_tarea(id: IdTarea) -> Arbol:
+    """Completa una tarea y todas sus descendientes, de cualquier nivel.
+
+    Solo cambia el estado: los demás datos y las demás tareas quedan igual.
+    Devuelve la tarea con todas sus descendientes anidadas.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El árbol de la tarea, ya completado.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 500 si el cambio no
+            se puede guardar.
+    """
+    try:
+        arbol = storage.completar(id)
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if arbol is None:
+        raise error_no_encontrada()
+    return arbol
+
+
+@router.post(
+    "/{id}/subtasks",
+    response_model=list[Task],
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_CONFLICTO_CREAR,
+        **ERROR_GUARDAR,
+    },
+)
+def crear_subtareas(
+    id: IdTarea,
+    lista: Annotated[
+        list[DatosTarea],
+        Body(
+            min_length=1,
+            description=(
+                "Tareas que se crean, una como mínimo; en cada una, solo el "
+                "título es obligatorio."
+            ),
+        ),
+    ],
+) -> list[Task]:
+    """Crea varias subtareas de una tarea a la vez: todas o ninguna.
+
+    El padre de todas es la tarea de la ruta; si se envía `parent_id`, se
+    ignora. Las devuelve en el orden de la lista, con sus identificadores.
+    \f
+    Args:
+        id: Identificador del padre.
+        lista: Datos de cada subtarea; solo el título es obligatorio.
+
+    Returns:
+        Las tareas creadas, en el orden de la lista.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si se supera el
+            máximo de niveles o si el padre está completado y alguna tarea de
+            la lista no; 500 si las tareas no se pueden guardar.
+    """
+    try:
+        subtareas = storage.crear_subtareas(id, lista)
+    except storage.ErrorNiveles as error:
+        raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if subtareas is None:
+        raise error_no_encontrada()
+    return subtareas
+
+
+@router.post(
+    "/{id}/duplicate",
+    response_model=Arbol,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_CONFLICTO_DUPLICAR,
+        **ERROR_GUARDAR,
+    },
+)
+def duplicar_tarea(id: IdTarea) -> Arbol:
+    """Duplica una tarea con todas sus descendientes.
+
+    Las copias tienen identificadores nuevos y quedan pendientes; los demás
+    datos se copian igual. La copia cuelga del mismo padre que la original.
+    Devuelve la copia con todas sus descendientes anidadas.
+    \f
+    Args:
+        id: Identificador de la tarea original.
+
+    Returns:
+        El árbol de la copia.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si el padre de
+            la tarea está completado; 500 si la copia no se puede guardar.
+    """
+    try:
+        copia = storage.duplicar(id)
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
+    except storage.ErrorGuardado as error:
+        raise error_al_guardar(NO_GUARDADA) from error
+    if copia is None:
+        raise error_no_encontrada()
+    return copia
+
+
 @router.put(
     "/{id}",
     response_model=Task,
@@ -414,7 +563,7 @@ def consultar_arbol(id: IdTarea) -> Arbol:
     responses={
         **ERROR_CUERPO,
         **ERROR_NO_ENCONTRADA,
-        **ERROR_MOVER,
+        **ERROR_CONFLICTO_MODIFICAR,
         **ERROR_GUARDAR,
     },
 )
@@ -433,8 +582,10 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
     Raises:
         RequestValidationError: 422 si el padre indicado no existe.
         HTTPException: 404 si ninguna tarea tiene ese id; 409 si se forma un
-            ciclo o se supera el máximo de niveles; 500 si la modificación no
-            se puede guardar.
+            ciclo, se supera el máximo de niveles, se completa con
+            descendientes sin completar o queda sin completar, al moverla o
+            reabrirla, dentro de un padre completado; 500 si la modificación
+            no se puede guardar.
     """
     try:
         tarea = storage.modificar(id, datos)
@@ -444,6 +595,10 @@ def modificar_tarea(id: IdTarea, datos: TaskCreate) -> Task:
         raise error_conflicto(FORMA_UN_CICLO) from error
     except storage.ErrorNiveles as error:
         raise error_conflicto(DEMASIADOS_NIVELES) from error
+    except storage.ErrorSinCompletar as error:
+        raise error_conflicto(TIENE_SIN_COMPLETAR) from error
+    except storage.ErrorPadreCompletado as error:
+        raise error_conflicto(PADRE_COMPLETADO) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
     if tarea is None:
