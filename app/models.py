@@ -102,6 +102,12 @@ IdPadre: TypeAlias = Annotated[int, Field(ge=1, strict=True)]
 
 
 class DatosTarea(BaseModel):
+    """Datos de una tarea, sin su padre ni su identificador.
+
+    Solo `title` es obligatorio; el resto toma su valor por defecto. Es cada
+    elemento de la lista con la que se crean varias subtareas a la vez.
+    """
+
     title: Titulo = Field(description="Título breve de la tarea.")
     description: Texto = Field(
         default="", description="Texto que describe la tarea."

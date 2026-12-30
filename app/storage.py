@@ -3,8 +3,10 @@
 El estado se carga del fichero al arrancar la aplicación y cada cambio se
 guarda en él antes de aplicarlo en memoria. También comprueba la jerarquía de
 las tareas (padres que existen, sin ciclos y con un máximo de niveles) y, al
-crear y modificar, que una completada no deje descendientes sin completar. Las
-consultas (filtros, progreso, árbol y resumen) solo leen el estado en memoria.
+crear, modificar y duplicar, que ninguna quede sin completar dentro de una
+completada. Las operaciones que cambian varias tareas a la vez guardan una sola
+vez: se aplican enteras o no cambia nada. Las consultas (filtros, progreso,
+árbol y resumen) solo leen el estado en memoria.
 """
 
 import json
@@ -18,6 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.models import (
     Arbol,
+    DatosTarea,
     Estado,
     Grupo,
     GrupoPersona,
@@ -462,10 +465,26 @@ def calcular_progreso(id: int) -> Progreso | None:
     )
 
 
-def montar_arbol(id):
+def montar_arbol(id: int) -> Arbol:
+    """Monta el árbol que empieza en una tarea.
+
+    Debe llamarse con el cerrojo ya tomado. Da por hecho que la tarea existe
+    y que no hay ciclos.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        La tarea con todas sus descendientes, cada una dentro de su padre y
+        en orden creciente de id.
+    """
     niveles = calcular_rama(id)
     rama = [tareas[t] for nivel in niveles for t in sorted(nivel)]
-    nodos = {tarea.id: Arbol(**tarea.model_dump()) for tarea in rama}
+    # La clave admite None solo por el tipo de parent_id: en rama[1:] todas
+    # las tareas tienen padre.
+    nodos: dict[int | None, Arbol] = {
+        tarea.id: Arbol(**tarea.model_dump()) for tarea in rama
+    }
     for tarea in rama[1:]:
         nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
     return nodos[id]
@@ -535,14 +554,36 @@ def calcular_resumen() -> Resumen:
     )
 
 
-def comprobar_estado_padre(id_padre, estado):
+def comprobar_estado_padre(id_padre: int | None, estado: Estado) -> None:
+    """Comprueba que una tarea puede tener un estado dentro de su padre.
+
+    Debe llamarse con el cerrojo ya tomado. Da por hecho que el padre existe.
+    Solo mira el padre directo, no las demás tareas de la ruta.
+
+    Args:
+        id_padre: Id del padre de la tarea; `None` si es principal.
+        estado: Estado con el que queda la tarea.
+
+    Raises:
+        ErrorPadreCompletado: Si el padre está completado y la tarea, no.
+    """
     if id_padre is None or estado == "completada":
         return
     if tareas[id_padre].status == "completada":
         raise ErrorPadreCompletado
 
 
-def comprobar_estado_descendientes(id):
+def comprobar_estado_descendientes(id: int) -> None:
+    """Comprueba que todas las descendientes de una tarea están completadas.
+
+    Debe llamarse con el cerrojo ya tomado. Da por hecho que no hay ciclos.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Raises:
+        ErrorSinCompletar: Si alguna descendiente está sin completar.
+    """
     for nivel in calcular_rama(id)[1:]:
         if any(tareas[d].status != "completada" for d in nivel):
             raise ErrorSinCompletar
@@ -579,7 +620,25 @@ def crear(datos: TaskCreate) -> Task:
     return tarea
 
 
-def crear_subtareas(id, lista):
+def crear_subtareas(id: int, lista: list[DatosTarea]) -> list[Task] | None:
+    """Crea varias subtareas de una tarea y las guarda a la vez.
+
+    Se crean todas o ninguna, con ids consecutivos en el orden de la lista.
+
+    Args:
+        id: Identificador del padre de todas ellas.
+        lista: Datos de cada subtarea; debe tener una como mínimo.
+
+    Returns:
+        Las tareas creadas, en el orden de la lista, o `None` si ninguna
+        tarea tiene el id del padre.
+
+    Raises:
+        ErrorNiveles: Si el padre ya está en el último nivel permitido.
+        ErrorPadreCompletado: Si el padre está completado y alguna tarea de
+            la lista, no.
+        ErrorGuardado: Si no se puede guardar; no se crea ninguna.
+    """
     global siguiente_id
     with cerrojo:
         if id not in tareas:
@@ -592,6 +651,7 @@ def crear_subtareas(id, lista):
             nuevo_id: Task(id=nuevo_id, parent_id=id, **datos.model_dump())
             for nuevo_id, datos in enumerate(lista, start=siguiente_id)
         }
+        # Un solo guardado, y antes que la memoria: o todas o ninguna.
         guardar([*tareas.values(), *nuevas.values()], ultimo_id=max(nuevas))
         tareas.update(nuevas)
         siguiente_id += len(nuevas)
@@ -647,10 +707,26 @@ def modificar(id: int, datos: TaskCreate) -> Task | None:
     return tarea
 
 
-def completar(id):
+def completar(id: int) -> Arbol | None:
+    """Completa una tarea y todas sus descendientes, y las guarda a la vez.
+
+    Solo cambia el estado. Si ya estaban todas completadas, no escribe en el
+    fichero.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El árbol de la tarea, ya completado, o `None` si ninguna tarea tiene
+        ese id.
+
+    Raises:
+        ErrorGuardado: Si no se puede guardar; no cambia ninguna tarea.
+    """
     with cerrojo:
         if id not in tareas:
             return None
+        # Son copias: si falla el guardado, las de la memoria no cambian.
         completadas = {
             t: tareas[t].model_copy(update={"status": "completada"})
             for nivel in calcular_rama(id)
@@ -661,29 +737,51 @@ def completar(id):
             nuevas = {**tareas, **completadas}
             guardar(list(nuevas.values()), ultimo_id=siguiente_id - 1)
             tareas.update(completadas)
+        # Aún con el cerrojo: si no, otra petición podría eliminar la tarea.
         return montar_arbol(id)
 
 
-def duplicar(id):
+def duplicar(id: int) -> Arbol | None:
+    """Duplica una tarea con todas sus descendientes y guarda las copias.
+
+    Las copias quedan pendientes y conservan los demás datos y la estructura.
+    La de la tarea cuelga del mismo padre que la original. Los ids se asignan
+    nivel a nivel y, en cada nivel, en el orden de los ids de las originales.
+
+    Args:
+        id: Identificador de la tarea original.
+
+    Returns:
+        El árbol de la copia, o `None` si ninguna tarea tiene ese id.
+
+    Raises:
+        ErrorPadreCompletado: Si el padre de la tarea está completado.
+        ErrorGuardado: Si no se puede guardar; no se crea ninguna copia.
+    """
     global siguiente_id
     with cerrojo:
         if id not in tareas:
             return None
         comprobar_estado_padre(tareas[id].parent_id, "pendiente")
         rama = [t for nivel in calcular_rama(id) for t in sorted(nivel)]
-        ids = {t: nuevo_id for nuevo_id, t in enumerate(rama, siguiente_id)}
-        copias = {}
+        # La clave admite None porque se busca por parent_id.
+        ids: dict[int | None, int] = {
+            t: nuevo_id for nuevo_id, t in enumerate(rama, start=siguiente_id)
+        }
+        copias: dict[int, Task] = {}
         for t in rama:
             id_padre = tareas[t].parent_id
-            cambios = {
+            cambios: dict[str, object] = {
                 "id": ids[t],
                 "status": "pendiente",
+                # El padre de la primera no se copia: conserva el suyo.
                 "parent_id": ids.get(id_padre, id_padre),
             }
             copias[ids[t]] = tareas[t].model_copy(update=cambios)
         guardar([*tareas.values(), *copias.values()], ultimo_id=max(copias))
         tareas.update(copias)
         siguiente_id += len(copias)
+        # Aún con el cerrojo, como en `completar`.
         return montar_arbol(ids[id])
 
 

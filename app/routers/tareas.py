@@ -1,7 +1,9 @@
 """Endpoints de tareas (`/tasks`).
 
 Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
-de su ruta, de su progreso y de su árbol. También da el resumen de todas.
+de su ruta, de su progreso y de su árbol. También da el resumen de todas y
+permite cambiar varias a la vez: completar una tarea con sus descendientes,
+crear varias subtareas y duplicar una tarea con sus descendientes.
 """
 
 import logging
@@ -86,14 +88,14 @@ ERROR_NO_ENCONTRADA: Respuestas = documentar_error(
     "Ninguna tarea tiene ese identificador.",
     NO_ENCONTRADA,
 )
-ERROR_NIVELES: Respuestas = documentar_error(
+ERROR_CONFLICTO_CREAR: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "El padre está en el último nivel permitido, o está completado y la "
-    "tarea nueva no; no cambia nada.",
+    "El padre está en el último nivel permitido, o está completado y se crea "
+    "alguna tarea sin completar; no cambia nada.",
     DEMASIADOS_NIVELES,
     PADRE_COMPLETADO,
 )
-ERROR_MOVER: Respuestas = documentar_error(
+ERROR_CONFLICTO_MODIFICAR: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
     "Se forma un ciclo, se supera el máximo de niveles, se completa una "
     "tarea con descendientes sin completar, o se mueve o se reabre una tarea "
@@ -103,9 +105,10 @@ ERROR_MOVER: Respuestas = documentar_error(
     TIENE_SIN_COMPLETAR,
     PADRE_COMPLETADO,
 )
-ERROR_DUPLICAR: Respuestas = documentar_error(
+ERROR_CONFLICTO_DUPLICAR: Respuestas = documentar_error(
     status.HTTP_409_CONFLICT,
-    "El padre de la tarea está completado; no cambia nada.",
+    "El padre de la tarea está completado y la copia quedaría sin completar; "
+    "no cambia nada.",
     PADRE_COMPLETADO,
 )
 ERROR_SUBTAREAS: Respuestas = documentar_error(
@@ -115,7 +118,7 @@ ERROR_SUBTAREAS: Respuestas = documentar_error(
 )
 ERROR_GUARDAR: Respuestas = documentar_error(
     status.HTTP_500_INTERNAL_SERVER_ERROR,
-    "La tarea no se puede guardar; no cambia nada.",
+    "Los datos no se pueden guardar; no cambia nada.",
     NO_GUARDADA,
 )
 ERROR_ELIMINAR: Respuestas = documentar_error(
@@ -196,7 +199,11 @@ def error_conflicto(mensaje: str) -> HTTPException:
     "",
     response_model=Task,
     status_code=status.HTTP_201_CREATED,
-    responses={**ERROR_CUERPO, **ERROR_NIVELES, **ERROR_GUARDAR},
+    responses={
+        **ERROR_CUERPO,
+        **ERROR_CONFLICTO_CREAR,
+        **ERROR_GUARDAR,
+    },
 )
 def crear_tarea(datos: TaskCreate) -> Task:
     """Crea una tarea y la devuelve con su identificador.
@@ -432,7 +439,22 @@ def consultar_arbol(id: IdTarea) -> Arbol:
     status_code=status.HTTP_200_OK,
     responses={**ERROR_NO_ENCONTRADA, **ERROR_GUARDAR},
 )
-def completar_tarea(id: IdTarea):
+def completar_tarea(id: IdTarea) -> Arbol:
+    """Completa una tarea y todas sus descendientes, de cualquier nivel.
+
+    Solo cambia el estado: los demás datos y las demás tareas quedan igual.
+    Devuelve la tarea con todas sus descendientes anidadas.
+    \f
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El árbol de la tarea, ya completado.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 500 si el cambio no
+            se puede guardar.
+    """
     try:
         arbol = storage.completar(id)
     except storage.ErrorGuardado as error:
@@ -449,11 +471,40 @@ def completar_tarea(id: IdTarea):
     responses={
         **ERROR_CUERPO,
         **ERROR_NO_ENCONTRADA,
-        **ERROR_NIVELES,
+        **ERROR_CONFLICTO_CREAR,
         **ERROR_GUARDAR,
     },
 )
-def crear_subtareas(id: IdTarea, lista: list[DatosTarea] = Body(min_length=1)):
+def crear_subtareas(
+    id: IdTarea,
+    lista: Annotated[
+        list[DatosTarea],
+        Body(
+            min_length=1,
+            description=(
+                "Tareas que se crean, una como mínimo; en cada una, solo el "
+                "título es obligatorio."
+            ),
+        ),
+    ],
+) -> list[Task]:
+    """Crea varias subtareas de una tarea a la vez: todas o ninguna.
+
+    El padre de todas es la tarea de la ruta; si se envía `parent_id`, se
+    ignora. Las devuelve en el orden de la lista, con sus identificadores.
+    \f
+    Args:
+        id: Identificador del padre.
+        lista: Datos de cada subtarea; solo el título es obligatorio.
+
+    Returns:
+        Las tareas creadas, en el orden de la lista.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si se supera el
+            máximo de niveles o si el padre está completado y alguna tarea de
+            la lista no; 500 si las tareas no se pueden guardar.
+    """
     try:
         subtareas = storage.crear_subtareas(id, lista)
     except storage.ErrorNiveles as error:
@@ -471,9 +522,29 @@ def crear_subtareas(id: IdTarea, lista: list[DatosTarea] = Body(min_length=1)):
     "/{id}/duplicate",
     response_model=Arbol,
     status_code=status.HTTP_201_CREATED,
-    responses={**ERROR_NO_ENCONTRADA, **ERROR_DUPLICAR, **ERROR_GUARDAR},
+    responses={
+        **ERROR_NO_ENCONTRADA,
+        **ERROR_CONFLICTO_DUPLICAR,
+        **ERROR_GUARDAR,
+    },
 )
-def duplicar_tarea(id: IdTarea):
+def duplicar_tarea(id: IdTarea) -> Arbol:
+    """Duplica una tarea con todas sus descendientes.
+
+    Las copias tienen identificadores nuevos y quedan pendientes; los demás
+    datos se copian igual. La copia cuelga del mismo padre que la original.
+    Devuelve la copia con todas sus descendientes anidadas.
+    \f
+    Args:
+        id: Identificador de la tarea original.
+
+    Returns:
+        El árbol de la copia.
+
+    Raises:
+        HTTPException: 404 si ninguna tarea tiene ese id; 409 si el padre de
+            la tarea está completado; 500 si la copia no se puede guardar.
+    """
     try:
         copia = storage.duplicar(id)
     except storage.ErrorPadreCompletado as error:
@@ -492,7 +563,7 @@ def duplicar_tarea(id: IdTarea):
     responses={
         **ERROR_CUERPO,
         **ERROR_NO_ENCONTRADA,
-        **ERROR_MOVER,
+        **ERROR_CONFLICTO_MODIFICAR,
         **ERROR_GUARDAR,
     },
 )
