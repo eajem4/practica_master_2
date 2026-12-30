@@ -2,10 +2,12 @@
 
 El estado se carga del fichero al arrancar la aplicación y cada cambio se
 guarda en él antes de aplicarlo en memoria. También comprueba la jerarquía de
-las tareas: padres que existen, sin ciclos y con un máximo de niveles.
+las tareas: padres que existen, sin ciclos y con un máximo de niveles. Las
+consultas (filtros, progreso, árbol y resumen) solo leen el estado en memoria.
 """
 
 import json
+from collections.abc import Iterable
 from fractions import Fraction
 from pathlib import Path
 from threading import Lock
@@ -18,6 +20,7 @@ from app.models import (
     Estado,
     Grupo,
     GrupoPersona,
+    Prioridad,
     Progreso,
     Resumen,
     Task,
@@ -199,7 +202,8 @@ def cargar() -> None:
     """Sustituye el estado en memoria por el del fichero `RUTA_DB`.
 
     Si el fichero no existe, deja el estado vacío y no lo crea. Nunca escribe
-    en él.
+    en él: los nombres de persona con espacios alrededor solo se corrigen en
+    memoria, y el fichero se actualiza con el siguiente cambio.
 
     Raises:
         ErrorCarga: Si el fichero no se puede leer o su contenido no es
@@ -290,13 +294,44 @@ def calcular_rama(id: int) -> list[set[int]]:
     return niveles
 
 
-def es_de(tarea, persona):
+def es_de(tarea: Task, persona: str | None) -> bool:
+    """Indica si una tarea es de una persona.
+
+    Args:
+        tarea: Tarea que se comprueba.
+        persona: Nombre sin espacios alrededor, o `None` para comprobar si la
+            tarea está sin asignar.
+
+    Returns:
+        `True` si es de esa persona, sin distinguir mayúsculas ni marcas.
+    """
     if tarea.assigned_to is None or persona is None:
         return tarea.assigned_to == persona
     return normalizar(tarea.assigned_to) == normalizar(persona)
 
 
-def listar(estado, prioridad, persona, solo_principales, texto):
+def listar(
+    estado: Estado | None,
+    prioridad: Prioridad | None,
+    persona: str | None,
+    solo_principales: bool,
+    texto: str | None,
+) -> list[Task]:
+    """Busca las tareas que cumplen todos los filtros.
+
+    Args:
+        estado: Estado que deben tener; `None` para no filtrar.
+        prioridad: Prioridad que deben tener; `None` para no filtrar.
+        persona: Nombre completo de la persona asignada; en blanco, las
+            tareas sin asignar; `None` para no filtrar.
+        solo_principales: Si se descartan las subtareas.
+        texto: Texto que debe contener el título; vacío o `None` para no
+            filtrar.
+
+    Returns:
+        Las tareas en orden creciente de id; una lista vacía si no hay
+        ninguna.
+    """
     filtra_persona = persona is not None
     persona = recortar_persona(persona or "")
     texto = normalizar(texto or "")
@@ -345,25 +380,59 @@ def listar_ruta(id: int) -> list[Task] | None:
         return [tareas[ascendente] for ascendente in reversed(ascendentes)]
 
 
-def sumar_horas(lista):
+def sumar_horas(lista: Iterable[Task]) -> float:
+    """Suma las horas de unas tareas de forma exacta en decimal.
+
+    Usa fracciones porque con `float` 0.1 y 0.2 no suman 0.3.
+
+    Args:
+        lista: Tareas cuyas horas se suman.
+
+    Returns:
+        La suma de las horas; 0 si no hay tareas.
+    """
     return float(sum(Fraction(str(tarea.effort_hours)) for tarea in lista))
 
 
-def calcular_porcentaje(completadas, total):
+def calcular_porcentaje(completadas: int, total: int) -> float:
+    """Calcula un porcentaje con un decimal y los empates hacia arriba.
+
+    Opera con enteros, en décimas, para que el redondeo sea exacto.
+
+    Args:
+        completadas: Número de tareas completadas.
+        total: Número total de tareas, mayor que 0.
+
+    Returns:
+        El porcentaje, de 0 a 100. Si falta alguna por completar, el máximo
+        es 99.9.
+    """
     decimas = (2000 * completadas + total) // (2 * total)
     if completadas < total:
         decimas = min(decimas, 999)
     return decimas / 10
 
 
-def calcular_progreso(id):
+def calcular_progreso(id: int) -> Progreso | None:
+    """Calcula el progreso de una tarea a partir de sus descendientes.
+
+    El recuento no incluye a la propia tarea; las horas, sí.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        El progreso, o `None` si ninguna tarea tiene ese id.
+    """
     with cerrojo:
         if id not in tareas:
             return None
         tarea = tareas[id]
         niveles = calcular_rama(id)[1:]
         descendientes = [tareas[d] for nivel in niveles for d in nivel]
-    por_estado = {estado: 0 for estado in get_args(Estado)}
+    por_estado: dict[Estado, int] = {
+        estado: 0 for estado in get_args(Estado)
+    }
     for descendiente in descendientes:
         por_estado[descendiente.status] += 1
     if descendientes:
@@ -384,37 +453,63 @@ def calcular_progreso(id):
     )
 
 
-def construir_arbol(id):
+def construir_arbol(id: int) -> Arbol | None:
+    """Construye el árbol que empieza en una tarea.
+
+    Args:
+        id: Identificador de la tarea.
+
+    Returns:
+        La tarea con todas sus descendientes, cada una dentro de su padre y
+        en orden creciente de id, o `None` si ninguna tarea tiene ese id.
+    """
     with cerrojo:
         if id not in tareas:
             return None
         niveles = calcular_rama(id)
         rama = [tareas[t] for nivel in niveles for t in sorted(nivel)]
-    nodos = {tarea.id: Arbol(**tarea.model_dump()) for tarea in rama}
+    # La clave admite None solo por el tipo de parent_id: en rama[1:] todas
+    # las tareas tienen padre.
+    nodos: dict[int | None, Arbol] = {
+        tarea.id: Arbol(**tarea.model_dump()) for tarea in rama
+    }
     for tarea in rama[1:]:
         nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
     return nodos[id]
 
 
-def calcular_resumen():
+def calcular_resumen() -> Resumen:
+    """Calcula las tareas y las horas de cada estado y de cada persona.
+
+    Returns:
+        El resumen, con los cuatro estados, las personas en orden alfabético
+        y, al final, el grupo de las tareas sin asignar.
+    """
     with cerrojo:
         lista = list(tareas.values())
+    # Cada persona se muestra con el nombre de su tarea de id más bajo.
     lista.sort(key=lambda tarea: tarea.id)
-    por_estado = {estado: [] for estado in get_args(Estado)}
-    por_persona = {}
-    sin_asignar = []
+    por_estado: dict[Estado, list[Task]] = {
+        estado: [] for estado in get_args(Estado)
+    }
+    por_persona: dict[str, tuple[str, list[Task]]] = {}
+    sin_asignar: list[Task] = []
     for tarea in lista:
         por_estado[tarea.status].append(tarea)
         if tarea.assigned_to is None:
             sin_asignar.append(tarea)
         else:
-            persona = normalizar(tarea.assigned_to)
-            por_persona.setdefault(persona, []).append(tarea)
-    personas = [
-        (grupo[0].assigned_to, grupo) for grupo in por_persona.values()
+            _, grupo = por_persona.setdefault(
+                normalizar(tarea.assigned_to), (tarea.assigned_to, [])
+            )
+            grupo.append(tarea)
+    ordenadas = sorted(
+        por_persona.values(), key=lambda persona: clave_alfabetica(persona[0])
+    )
+    personas: list[tuple[str | None, list[Task]]] = [
+        *ordenadas,
+        (None, sin_asignar),
     ]
-    personas.sort(key=lambda persona: clave_alfabetica(persona[0]))
-    personas.append((None, sin_asignar))
     return Resumen(
         by_status={
             estado: Grupo(tasks=len(grupo), hours=sumar_horas(grupo))
