@@ -1,7 +1,7 @@
 """Endpoints de tareas (`/tasks`).
 
 Alta, consulta, cambio y eliminación de tareas, y consulta de sus subtareas,
-de su ruta, de su progreso y de su árbol.
+de su ruta, de su progreso y de su árbol. También da el resumen de todas.
 """
 
 import logging
@@ -17,6 +17,7 @@ from app.models import (
     Prioridad,
     Progreso,
     RespuestaError,
+    Resumen,
     Task,
     TaskCreate,
 )
@@ -203,6 +204,15 @@ def crear_tarea(datos: TaskCreate) -> Task:
         raise error_conflicto(DEMASIADOS_NIVELES) from error
     except storage.ErrorGuardado as error:
         raise error_al_guardar(NO_GUARDADA) from error
+
+
+@router.get(
+    "/summary",
+    response_model=Resumen,
+    status_code=status.HTTP_200_OK,
+)
+def consultar_resumen():
+    return storage.calcular_resumen()
 
 
 @router.get(

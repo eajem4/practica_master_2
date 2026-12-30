@@ -1,6 +1,7 @@
 import unicodedata
 
 TILDE = "\u0303"
+ULTIMO_CARACTER = "\U0010ffff"
 
 
 def normalizar(texto):
@@ -11,3 +12,7 @@ def normalizar(texto):
         elif not unicodedata.combining(caracter):
             letras.append(caracter)
     return "".join(letras).casefold()
+
+
+def clave_alfabetica(texto):
+    return normalizar(texto).replace("ñ", "n" + ULTIMO_CARACTER)

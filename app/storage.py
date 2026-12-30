@@ -16,12 +16,15 @@ from pydantic import BaseModel, Field, ValidationError
 from app.models import (
     Arbol,
     Estado,
+    Grupo,
+    GrupoPersona,
     Progreso,
+    Resumen,
     Task,
     TaskCreate,
     recortar_persona,
 )
-from app.textos import normalizar
+from app.textos import clave_alfabetica, normalizar
 
 RUTA_DB: Path = Path("db/tareas.json")
 NIVEL_MAXIMO: int = 10
@@ -391,6 +394,41 @@ def construir_arbol(id):
     for tarea in rama[1:]:
         nodos[tarea.parent_id].subtasks.append(nodos[tarea.id])
     return nodos[id]
+
+
+def calcular_resumen():
+    with cerrojo:
+        lista = list(tareas.values())
+    lista.sort(key=lambda tarea: tarea.id)
+    por_estado = {estado: [] for estado in get_args(Estado)}
+    por_persona = {}
+    sin_asignar = []
+    for tarea in lista:
+        por_estado[tarea.status].append(tarea)
+        if tarea.assigned_to is None:
+            sin_asignar.append(tarea)
+        else:
+            persona = normalizar(tarea.assigned_to)
+            por_persona.setdefault(persona, []).append(tarea)
+    personas = [
+        (grupo[0].assigned_to, grupo) for grupo in por_persona.values()
+    ]
+    personas.sort(key=lambda persona: clave_alfabetica(persona[0]))
+    personas.append((None, sin_asignar))
+    return Resumen(
+        by_status={
+            estado: Grupo(tasks=len(grupo), hours=sumar_horas(grupo))
+            for estado, grupo in por_estado.items()
+        },
+        by_person=[
+            GrupoPersona(
+                assigned_to=nombre,
+                tasks=len(grupo),
+                hours=sumar_horas(grupo),
+            )
+            for nombre, grupo in personas
+        ],
+    )
 
 
 def crear(datos: TaskCreate) -> Task:

@@ -208,6 +208,20 @@ class Arbol(Task):
     subtasks: list["Arbol"] = []
 
 
+class Grupo(BaseModel):
+    tasks: int
+    hours: float
+
+
+class GrupoPersona(Grupo):
+    assigned_to: str | None
+
+
+class Resumen(BaseModel):
+    by_status: dict[Estado, Grupo]
+    by_person: list[GrupoPersona]
+
+
 class RespuestaError(BaseModel):
     """Cuerpo de las respuestas de error, salvo las 422."""
 
