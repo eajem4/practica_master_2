@@ -11,7 +11,8 @@ from threading import Lock
 
 from pydantic import BaseModel, Field, ValidationError
 
-from app.models import Task, TaskCreate
+from app.models import Task, TaskCreate, recortar_persona
+from app.textos import normalizar
 
 RUTA_DB: Path = Path("db/tareas.json")
 NIVEL_MAXIMO: int = 10
@@ -277,14 +278,25 @@ def calcular_rama(id: int) -> list[set[int]]:
     return niveles
 
 
-def listar(estado, prioridad, solo_principales):
+def es_de(tarea, persona):
+    if tarea.assigned_to is None or persona is None:
+        return tarea.assigned_to == persona
+    return normalizar(tarea.assigned_to) == normalizar(persona)
+
+
+def listar(estado, prioridad, persona, solo_principales, texto):
+    filtra_persona = persona is not None
+    persona = recortar_persona(persona or "")
+    texto = normalizar(texto or "")
     with cerrojo:
         return [
             tarea
             for tarea in tareas.values()
             if (estado is None or tarea.status == estado)
             and (prioridad is None or tarea.priority == prioridad)
+            and (not filtra_persona or es_de(tarea, persona))
             and (not solo_principales or tarea.parent_id is None)
+            and texto in normalizar(tarea.title)
         ]
 
 

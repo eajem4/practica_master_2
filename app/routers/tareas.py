@@ -226,7 +226,9 @@ def consultar_tarea(id: IdTarea) -> Task:
 def listar_tareas(
     status: Estado | None = None,
     priority: Prioridad | None = None,
+    assigned_to: str | None = None,
     root: bool = False,
+    q: str | None = None,
 ) -> list[Task]:
     """Devuelve las tareas que cumplen todos los filtros, en orden de id.
 
@@ -235,12 +237,15 @@ def listar_tareas(
     Args:
         status: Estado que deben tener; `None` para no filtrar.
         priority: Prioridad que deben tener; `None` para no filtrar.
+        assigned_to: Persona asignada; en blanco, las tareas sin asignar;
+            `None` para no filtrar.
         root: Si se devuelven solo las tareas principales.
+        q: Texto que debe contener el título; vacío o `None` para no filtrar.
 
     Returns:
         Las tareas; una lista vacía si no hay ninguna.
     """
-    return storage.listar(status, priority, root)
+    return storage.listar(status, priority, assigned_to, root, q)
 
 
 @router.get(
